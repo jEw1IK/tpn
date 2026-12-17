@@ -35,9 +35,9 @@ function moveBetweenFields(event:React.KeyboardEvent<HTMLElement>){
  event.preventDefault();next.focus();if(next instanceof HTMLInputElement&&next.type==='text')next.select();
 }
 
-export type CalculatorProps={initial:Inputs;initialUi?:Ui;onChange?:(p:Inputs,ui:Ui)=>void;locked?:boolean;lockedNote?:ReactNode;fixedHeader?:boolean;toolbar?:ReactNode;allowNew?:boolean};
+export type CalculatorProps={initial:Inputs;initialUi?:Ui;onChange?:(p:Inputs,ui:Ui)=>void;locked?:boolean;signed?:boolean;lockedNote?:ReactNode;fixedHeader?:boolean;toolbar?:ReactNode;allowNew?:boolean};
 /** Лист расчёта. Состояние живёт здесь; кто хранит лист, решает родитель через onChange. */
-export function Calculator({initial,initialUi,onChange,locked=false,lockedNote,fixedHeader=false,toolbar,allowNew=true}:CalculatorProps){
+export function Calculator({initial,initialUi,onChange,locked=false,signed=false,lockedNote,fixedHeader=false,toolbar,allowNew=true}:CalculatorProps){
  const [p,setP]=useState<Inputs>(initial);const [ui,setUi]=useState<Ui>(initialUi??defaultUi);
  const [notice,setNotice]=useState('');const first=useRef(true);
  const [refOpen,setRefOpen]=useState(false);const [refTab,setRefTab]=useState<RefTab>('fluid');
@@ -45,10 +45,10 @@ export function Calculator({initial,initialUi,onChange,locked=false,lockedNote,f
  const popTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  useEffect(()=>{if(first.current){first.current=false;return;}onChange?.(p,ui);},[p,ui]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),1800);return()=>clearTimeout(t);},[notice]);
- const update=(patch:Partial<Inputs>)=>setP(old=>({...old,...patch}));
- const r=useMemo(()=>calculate(p),[p]);
+ const update=(patch:Partial<Inputs>)=>setP(old=>({...old,...patch,drugFluid:'included'}));
+ const r=useMemo(()=>calculate(p,{signed}),[p,signed]);
  /** Пока у препарата нет дозы, лист считается без него: «чек» не гаснет, а препарат помечен отдельно. */
- const rs=useMemo<Result>(()=>{if(r.valid)return r;if(!r.issues.every(i=>i.medicineId))return r;return calculate({...p,medicines:p.medicines.filter(m=>r.medicines.find(x=>x.id===m.id)?.valid)});},[p,r]);
+ const rs=useMemo<Result>(()=>{if(r.valid)return r;if(!r.issues.every(i=>i.medicineId))return r;return calculate({...p,medicines:p.medicines.filter(m=>r.medicines.find(x=>x.id===m.id)?.valid)},{signed});},[p,r,signed]);
  const pending=rs===r?[]:p.medicines.filter(m=>!r.medicines.find(x=>x.id===m.id)?.valid).map(m=>r.medicines.find(x=>x.id===m.id)?.name??m.drug);
  const header=useMemo(()=>patientHeader(p),[p]);
  const showPop=(sticky:boolean)=>{setPop(true);if(popTimer.current)clearTimeout(popTimer.current);if(!sticky)popTimer.current=setTimeout(()=>setPop(false),4500);};
@@ -57,7 +57,7 @@ export function Calculator({initial,initialUi,onChange,locked=false,lockedNote,f
  const kg=rs.kg;const en=rs.enteralNutrition;const trophic=rs.valid&&(rs.enteralMl??0)>0&&!en.counted;
  const extraFeeds=p.extraFeeds??[];
  const dyn=r.dynamics;
- const fluidStatus=(()=>{const v=numeric(p.fluid);if(v===null)return '';return v<120?'ниже ориентира КР 120–130':v>130?'выше ориентира КР 120–130':'в пределах ориентира КР 120–130';})();
+
  const high=rs.valid&&rs.mainLinePercent!==null&&rs.mainLinePercent>12.5;
  const v=(x:number|null|undefined,d=1)=>f(rs.valid?x:null,d);
  const over=fluidExcessMl(r);
@@ -100,7 +100,7 @@ export function Calculator({initial,initialUi,onChange,locked=false,lockedNote,f
     <Blk id="need" title="Потребность" hint="шаг кнопок 5 · 0,5 · 0,25">
      <div className="grid c2">
       <div className="popwrap" onMouseEnter={()=>{if(pop&&popTimer.current)clearTimeout(popTimer.current);}} onMouseLeave={()=>{if(pop)hidePop(1500);}} onFocusCapture={()=>showPop(true)} onBlurCapture={()=>hidePop(350)}>
-       <Stp id="fluid" label="Физ. потребность" unit="мл/кг" step={5} value={p.fluid} onChange={fluid=>{update({fluid});showPop(false);}} bad={r.issues.some(i=>i.field==='fluid')}>
+       <Stp id="fluid" label="ФП за сутки" unit="мл/кг" step={5} value={p.fluid} onChange={fluid=>{update({fluid});showPop(false);}} bad={r.issues.some(i=>i.field==='fluid')}>
         <FluidPop show={pop} weightGrams={numeric(p.weight)} day={numeric(p.day)} fluid={numeric(p.fluid)} onPick={value=>{update({fluid:String(value)});showPop(false);}} onTable={()=>{setPop(false);openRef('fluid');}}/>
        </Stp>
       </div>
@@ -108,7 +108,7 @@ export function Calculator({initial,initialUi,onChange,locked=false,lockedNote,f
       <Stp id="aa" label="Белки" unit="г/кг/сут" step={0.25} value={p.aa} onChange={aa=>update({aa})} bad={r.issues.some(i=>i.field==='aa')}/>
       <Stp id="fat" label="Жиры" unit="г/кг/сут" step={0.25} value={p.fat} onChange={fat=>update({fat})} bad={r.issues.some(i=>i.field==='fat')}/>
      </div>
-     <p className="out">углеводы <b>{v(rs.girTotal,1)}</b> общ. = в/в <b>{v(rs.girIv,1)}</b> + смесь {v(rs.girEnteral,1)} мг/кг/мин · в/в {v(rs.ivTotal,0)} мл · глюкоза <b>{v(rs.glucoseGrams,2)} г</b> → {v(rs.mixVolume,1)} мл <b>{v(rs.glucosePercent,2)} %</b> · <span className={high?'w':undefined}>{v(rs.mainLinePercent,2)} % в линии</span> · АК <b>{v(rs.aaMl,1)} мл</b> · жиры <b>{v(rs.fatLineMl,1)} мл</b>{fluidStatus&&<> · {fluidStatus}</>}</p>
+     <p className="out">углеводы <b>{v(rs.girTotal,1)}</b> общ. = в/в <b>{v(rs.girIv,1)}</b> + смесь {v(rs.girEnteral,1)} мг/кг/мин · в/в {v(rs.ivTotal,2)} мл · глюкоза <b>{v(rs.glucoseGrams,2)} г</b> → {v(rs.mixVolume,1)} мл <b>{v(rs.glucosePercent,2)} %</b> · <span className={high?'w':undefined}>{v(rs.mainLinePercent,2)} % в линии</span> · АК <b>{v(rs.aaMl,1)} мл</b> · жиры <b>{v(rs.fatLineMl,1)} мл</b> · по ФП {f(rs.total,2)} мл/сут</p>
     </Blk>
     <Blk id="ions" title="Электролиты" hint="в основной раствор">
      <div className="grid c3">
@@ -136,13 +136,13 @@ export function Calculator({initial,initialUi,onChange,locked=false,lockedNote,f
       <Inp id="carrierMl" label="Проводник" unit="мл" value={p.carrierMl} onChange={carrierMl=>update({carrierMl})}/>
       <Sel id="highGlucose" label="Больший %" value={p.highGlucose} onChange={highGlucose=>update({highGlucose})} options={[['40','Глюкоза 40 %'],['20','Глюкоза 20 %'],['10','Глюкоза 10 %']]} bad={r.issues.some(i=>i.field==='highGlucose')}/>
       <Sel id="lowGlucose" label="Меньший %" value={p.lowSolution==='glucose'?p.lowGlucose:p.lowSolution==='nacl'?'nacl':'0'} onChange={x=>update(x==='nacl'?{lowSolution:'nacl',lowGlucose:'0'}:x==='0'?{lowSolution:'water',lowGlucose:'0'}:{lowSolution:'glucose',lowGlucose:x})} options={[['10','Глюкоза 10 %'],['5','Глюкоза 5 %'],['0','Вода для инъекций'],['nacl','NaCl 0,9 %']]}/>
-      <Sel id="drugFluid" label="Растворители препаратов" value={p.drugFluid} onChange={x=>update({drugFluid:x as Inputs['drugFluid']})} options={[['extra','сверх суточного объёма'],['included','внутри объёма (КР 2015)']]}/>
+      <Ro label="Препараты в/в">{f(rs.drugMl,2)} мл/сут · {rs.drugsOnTop?'в старом листе добавлены сверх ФП':'уже учтены с разведением'}</Ro>
       <Inp id="flush" label="Промывки (в/в)" unit="мл/сут" value={p.flush} onChange={flush=>update({flush})} bad={r.issues.some(i=>i.field==='flush')}/>
-      <Inp id="other" label="Прочая жидкость (в/в)" unit="мл/сут" value={p.other} onChange={other=>update({other})} bad={r.issues.some(i=>i.field==='other')}/>
-      <Ro label="Жидкость вне инфузии">{f(rs.drugMl,1)} мл · {p.drugFluid==='included'?'вычтена из основного раствора, глюкоза концентрированнее':'сверх расчёта: в/в = потребность + растворители'}</Ro>
+      <Inp id="other" label="Прочая в/в, без учтённых препаратов" unit="мл/сут" value={p.other} onChange={other=>update({other})} bad={r.issues.some(i=>i.field==='other')}/>
+      <Ro label="На основной раствор по ФП">{rs.fluidPlan.baseAvailable===null?'—':rs.fluidPlan.baseAvailable<0?'Уже сверх ФП на '+f(-rs.fluidPlan.baseAvailable,2)+' мл':f(rs.fluidPlan.baseAvailable,2)+' мл/сут'}</Ro>
      </div>
     </Blk>
-    <Blk id="enteral" title="Смесь" hint={<>Весь объём входит в лимит; порог {trophicThresholdMlPerKg} мл/кг относится к Б/Ж/У</>}>
+    <Blk id="enteral" title="Смесь" hint={<>Все кормления уменьшают базу. Порог {trophicThresholdMlPerKg} мл/кг только для Б/Ж/У</>}>
      <div className="grid c2">
       <Sel id="formulaId" label="Смесь" value={p.formulaId} onChange={formulaId=>update({formulaId})} options={[['none','Не выбрана'],...enteralFormulas.map(x=>[x.id,x.name] as const)]} bad={r.issues.some(i=>i.field==='formulaId')}/>
       <Inp id="enteralExtraFluid" label="Доп. энтеральная жидкость" unit="мл/сут" value={p.enteralExtraFluid??''} onChange={enteralExtraFluid=>update({enteralExtraFluid})} bad={r.issues.some(i=>i.field==='enteralExtraFluid')}/>
@@ -172,10 +172,10 @@ export function Calculator({initial,initialUi,onChange,locked=false,lockedNote,f
    </fieldset>
    <SidePanel p={p} r={r} rs={rs} pending={pending} aaName={ui.aaName} fatName={ui.fatName} headerIssues={header.issues.map(i=>i.message)}/>
   </div>
-  <a className="mbar" href="#side"><b>{f(rs.allFluid,1)} мл</b> · <span className={high?'w':undefined}>{v(rs.mainLinePercent,1)} %</span> · {p.medicines.length} преп.<span>к итогу ↓</span></a>
+  <a className="mbar" href="#side"><b>{f(rs.allFluid,2)} мл{over>0?' (+'+f(over,2)+')':''}</b> · <span className={high?'w':undefined}>{v(rs.mainLinePercent,1)} %</span> · {p.medicines.length} преп.<span>к итогу ↓</span></a>
   <ReferenceDrawer open={refOpen} tab={refTab} onTab={setRefTab} onClose={()=>setRefOpen(false)} p={p}/>
   <Dialog open={printOpen} onOpenChange={setPrintOpen}><DialogContent className="print-preview" showCloseButton={false}>
-   <div className="print-preview-head"><div><DialogTitle>Печатный лист</DialogTitle><DialogDescription>{printReady?(over>0?'Лимит жидкости превышен на '+f(over,2)+' мл. Лист будет напечатан с предупреждением.':'Лист и оборот, А4 альбомный. Проверьте шапку и препараты перед печатью.'):!header.valid?'Заполните шапку: '+header.issues.map(i=>i.message).join('; '):'Расчёт неполный: '+r.errors.join('; ')}</DialogDescription></div><Button variant="ghost" size="icon" onClick={()=>setPrintOpen(false)} aria-label="Закрыть"><X size={18}/></Button></div>
+   <div className="print-preview-head"><div><DialogTitle>Печатный лист</DialogTitle><DialogDescription>{printReady?(over>0?'По ФП '+f(r.total,2)+' мл, по листу '+f(r.allFluid,2)+' мл (+'+f(over,2)+' мл). Проверьте состав перед печатью.':'Лист и оборот, А4 альбомный. Проверьте шапку и препараты перед печатью.'):!header.valid?'Заполните шапку: '+header.issues.map(i=>i.message).join('; '):'Расчёт неполный: '+r.errors.join('; ')}</DialogDescription></div><Button variant="ghost" size="icon" onClick={()=>setPrintOpen(false)} aria-label="Закрыть"><X size={18}/></Button></div>
    <div className="print-preview-body"><NurseSheet p={p} r={r} header={header}/></div>
    <div className="print-preview-actions"><Button variant="outline" onClick={()=>setPrintOpen(false)}>Вернуться к листу</Button><Button disabled={!printReady} onClick={()=>window.print()}><Printer size={16}/>Печать / PDF</Button></div>
   </DialogContent></Dialog>

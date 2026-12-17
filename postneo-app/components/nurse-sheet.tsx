@@ -54,7 +54,7 @@ function Header({p,header,r,title,sub,compact}:{p:Inputs;header:PatientHeader;r:
  const dyn=r.dynamics;const dynText=dyn.dayGrams===null?'—':(dyn.dayGrams>0?'+':'')+f(dyn.dayGrams,0)+' г'+(dyn.birthPercent===null?'':' · '+f(dyn.birthPercent,0)+' %');
  const fields:[string,string,string?][]=[['Фамилия',p.surname.trim()||'—','name'],['№ истории',p.historyNumber.trim()||'—'],['Дата рожд.',formatDate(p.birthDate)],['Пол',sexNames[p.sex]||'—'],['Сутки',p.day||'—'],['ПКВ',header.pcv?header.pcv.weeks+' нед '+header.pcv.days+' дн':'—'],['ГВ при рожд.',(p.gestation||'—')+' нед '+(p.gestationDays||'0')+' дн'],['Масса рожд.',f(numeric(p.birthWeight),0)+' г'],['Сегодня',f(numeric(p.weightToday)??numeric(p.weight),0)+' г'],['Для счёта',f(numeric(p.weight),0)+' г'],['Динамика',dynText]];
  return <>
-  <header className="hd"><BrandMark className="mark"/><h1>{title}<small>{over>0?<>ПРЕВЫШЕНИЕ ЛИМИТА: +{f(over,2)} мл · сверить с врачом до введения</>:sub}</small></h1><div className="date"><span>Дата листа</span><b>{formatDate(p.sheetDate)}</b><i>расчётные сутки {formatDate(p.sheetDate)} {p.start} → {nextDate(p.sheetDate)} {p.start}</i></div></header>
+  <header className="hd"><BrandMark className="mark"/><h1>{title}<small>{over>0?<>ПО ЛИСТУ {f(r.allFluid,2)} мл · +{f(over,2)} мл к ФП · сверить с врачом до введения</>:sub}</small></h1><div className="date"><span>Дата листа</span><b>{formatDate(p.sheetDate)}</b><i>расчётные сутки {formatDate(p.sheetDate)} {p.start} → {nextDate(p.sheetDate)} {p.start}</i></div></header>
   {compact?<p className="patline">{fields.slice(0,2).map(([,v],i)=><b key={i}>{i?' · ':''}{v}</b>)}{fields.slice(2).map(([k,v])=><span key={k}> · {k} <b>{v}</b></span>)}</p>
    :<dl className="pat">{fields.map(([k,v,c])=><div key={k} className={c}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
  </>;
@@ -87,10 +87,10 @@ export function NurseSheet({p,r,header}:{p:Inputs;r:Result;header:PatientHeader}
  const kg=r.kg;const en=r.enteralNutrition;const trophic=r.valid&&(r.enteralTrophicMl??0)>0;
  const show=(x:number|null|undefined,d=1)=>f(r.valid?x:null,d);
  const summary:[string,React.ReactNode][]=[
-  ['Физ. потребность',<>{show(r.total,0)} мл <small>{f(numeric(p.fluid),0)} мл/кг</small></>],
-  ['Получит в/в',<>{show(r.ivTotal,0)} мл <small>{show(r.ivTotal!==null&&kg?r.ivTotal/kg:null,0)} мл/кг</small></>],
-  ['Энтерально',<>{show(r.enteralMl,0)} мл <small>{r.enteralExtraFluid?'+ '+show(r.enteralExtraFluid,1)+' мл доп.':<>{show(en.volumePerKg,0)} мл/кг{trophic?' троф.':''}</>}</small></>],
-  ['Основной раствор',<>{show(r.base,1)} мл <small>{show(r.mainLinePercent,2)} %</small></>],
+  ['Жидкость за сутки',<>{show(r.allFluid,2)} мл <small>ФП {show(r.total,2)} мл · {f(numeric(p.fluid),2)} мл/кг</small></>],
+  ['Получит в/в',<>{show(r.ivTotal,2)} мл <small>{show(r.ivTotal!==null&&kg?r.ivTotal/kg:null,0)} мл/кг</small></>],
+  ['Энтерально',<>{show(r.enteralMl,2)} мл <small>{r.enteralExtraFluid?'+ '+show(r.enteralExtraFluid,1)+' мл доп.':<>{show(en.volumePerKg,0)} мл/кг{trophic?' троф.':''}</>}</small></>],
+  ['Основной раствор',<>{show(r.base,2)} мл <small>{show(r.mainLinePercent,2)} %</small></>],
   ['Глюкоза общ. / в/в',<>{f(numeric(p.gir),1)} / {show(r.girIv,1)} <small>мг/кг/мин · {show(r.glucoseGrams,1)} г</small></>],
   ['Белок всего · АК в/в',<>{show(r.proteinPlan.achievedPerKg,1)} · {show(r.proteinPlan.requiredIvPerKg,1)} <small>г/кг</small></>],
   ['Жиры в/в',<>{show(kg&&r.fatGrams!==null?r.fatGrams/kg:null,1)} <small>г/кг · {show(r.fatGrams,2)} г</small></>],
@@ -121,7 +121,7 @@ export function NurseSheet({p,r,header}:{p:Inputs;r:Result;header:PatientHeader}
    <table className="feed"><colgroup><col className="n" style={{width:'64mm'}}/><col className="v"/><col className="k"/>{hours.map(x=><col key={x.index}/>)}</colgroup><thead><tr><th className="n">Смесь · способ · объём на кормление</th><th>мл<br/>сутки</th><th>мл/кг</th><HourHead hours={hours}/></tr></thead><tbody>
     <tr><th scope="row">{en.formula?en.formula.name:'Смесь не выбрана'}{p.feedingRoute&&<small> · {p.feedingRoute.toLowerCase()}</small>}{p.feeds.some(x=>x.trim())&&<small> · по {p.feeds[0].replace('.',',')||'—'} мл × 8</small>}</th><td className="v">{show(extraRows.length?en.primaryMl:r.enteralMl,0)}</td><td className="k">{show(extraRows.length&&en.primaryMl!==null&&r.kg?en.primaryMl/r.kg:en.volumePerKg,0)}</td>{hours.map(x=><td key={x.index} className={hourClass(x,feedMarks[x.index]?'feed':'')}>{feedMarks[x.index]||''}</td>)}</tr>
     {extraRows.map(({row,res,marks})=><tr key={row.id}><th scope="row">{res?.formula?res.formula.name:'Смесь не выбрана'}{(row.route||p.feedingRoute)&&<small> · {(row.route||p.feedingRoute).toLowerCase()}</small>}{row.feeds.some(x=>x.trim())&&<small> · по {row.feeds[0].replace('.',',')||'—'} мл × 8</small>}</th><td className="v">{show(res?.volumeMl??null,0)}</td><td className="k">{show(res?.volumeMl!==null&&res?.volumeMl!==undefined&&r.kg?res.volumeMl/r.kg:null,0)}</td>{hours.map(x=><td key={x.index} className={hourClass(x,marks[x.index]?'feed':'')}>{marks[x.index]||''}</td>)}</tr>)}
-    {extraRows.length>0&&<tr><th scope="row">Энтерально всего</th><td className="v">{show(r.enteralMl,0)}</td><td className="k">{show(en.volumePerKg,0)}</td>{hours.map(x=><td key={x.index} className={hourClass(x)}/>)}</tr>}
+    {extraRows.length>0&&<tr><th scope="row">Энтерально всего</th><td className="v">{show(r.enteralMl,2)}</td><td className="k">{show(en.volumePerKg,0)}</td>{hours.map(x=><td key={x.index} className={hourClass(x)}/>)}</tr>}
    </tbody></table>
    <div className="two">{obs('КОС и лаборатория',labRows)}{obs('Респираторная поддержка',respRows)}</div>
    <h2 className="gap">Диурез и смена положения<small>раз в 3 часа · диурез в мл, положение буквой: С спина · Л левый бок · П правый бок · Ж живот</small></h2>

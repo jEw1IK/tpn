@@ -412,6 +412,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--ring);outline-offse
 /* чек справа */
 .side{position:sticky;top:74px;max-height:calc(100dvh - 90px);overflow:auto;scrollbar-width:thin;border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:12px;background-image:linear-gradient(135deg,color-mix(in srgb,var(--edge) calc(var(--edge-a) * .5),transparent),transparent 45%)}
 .side>*{flex:none}
+.side .big{flex-wrap:wrap}
+.side .big .pct{white-space:nowrap}
 .side .h{color:var(--mute);letter-spacing:.1em;text-transform:uppercase;font-size:11px}
 .big{display:flex;align-items:baseline;gap:8px;font-weight:800;font-size:42px;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums;color:var(--fg)}
 .big small{font-weight:400;font-size:12px;color:var(--mute);letter-spacing:0}
@@ -431,6 +433,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--ring);outline-offse
 .tab td.r{text-align:right;color:var(--mute);white-space:nowrap;width:100px;padding-right:0}
 .tab tr.sum td{font-weight:600;border-bottom:2px solid var(--line2);color:var(--fg)}
 .tab tr.dim td{color:var(--faint)}
+.side .tab td{white-space:normal;overflow-wrap:anywhere}
+.side .tab td.n{width:26%}
+.side .tab td.r{width:32%}
 .tab td.w{color:var(--warn)}
 .keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;margin:0}
 .keys div{min-width:0}.keys dt{font-size:11px;color:var(--mute)}.keys dd{margin:0;font-weight:600;white-space:nowrap}

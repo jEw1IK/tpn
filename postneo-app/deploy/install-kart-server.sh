@@ -34,6 +34,8 @@ else
   echo "4/6 сборка $COMMIT (несколько минут на одном ядре)"
   cd "$SRC/postneo-app"
   npm ci --no-audit --no-fund --loglevel=error
+  # При ошибке расчёта или хранения листов оставляем текущий релиз.
+  (unset DATA_DIR DATABASE_FILE; npm test) > "$ROOT/test.log" 2>&1 || { tail -50 "$ROOT/test.log"; exit 1; }
   NEXT_TELEMETRY_DISABLED=1 BASE_PATH=$BASE_PATH npm run build > "$ROOT/build.log" 2>&1 || { tail -30 "$ROOT/build.log"; exit 1; }
   NEW="$REL/$(date +%Y%m%d-%H%M%S)-$COMMIT"; mkdir -p "$NEW/.next"
   cp -r .next/standalone/. "$NEW/"; cp -r .next/static "$NEW/.next/static"; cp -r public "$NEW/public"; cp -r scripts "$NEW/scripts"

@@ -4,6 +4,8 @@
 set -euo pipefail
 APP="$(cd "$(dirname "$0")/.." && pwd)"; OUT="${OUT:-$APP/../postneo}"; mkdir -p "$OUT"
 cd "$APP"
+# Проверяем расчёты до замены файлов публичного сайта.
+npm test
 cp next.config.ts next.config.ts.bak
 cat > next.config.ts <<'CFG'
 import type { NextConfig } from "next";

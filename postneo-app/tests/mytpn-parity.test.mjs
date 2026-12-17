@@ -10,11 +10,11 @@ function patient(patch={}){
  const net=newMedicine('netil','net');Object.assign(net,{dose:'3',interval:'12',first:'09:00',route:'в/в',minutes:'30',diluent:'NaCl 0,9%',volume:'2'});
  const vitd=newMedicine('other-vit-d','vitd');Object.assign(vitd,{unit:'МЕ',dose:'500',interval:'24',first:'10:00',route:'per os'});
  return {...example(),weight:'1300',day:'5',fluid:'150',gir:'6.5',aa:'3',fat:'2',fatPercent:'20',fatHours:'20',aaPercent:'10',aaHours:'24',aaPause:'on',calciumMlPerKg:'0',lowSolution:'glucose',lowGlucose:'5',highGlucose:'40',heparin:'0.5',
-  trophicRule:'kr',drugFluid:'extra',enteralMode:'feeds8',formulaId:'prenan-stage0',feeds:['3','3','3','3','3','3','3','3'],feedingRoute:'Зонд',medicines:[amp,net,vitd],...patch};
+  trophicRule:'kr',drugFluid:'included',enteralMode:'feeds8',formulaId:'prenan-stage0',feeds:['3','3','3','3','3','3','3','3'],feedingRoute:'Зонд',medicines:[amp,net,vitd],...patch};
 }
 
-test('Отклонение от myTPN: трофические 24 мл учтены, растворители идут сверх лимита в явном режиме',()=>{
- const r=calculate(patient());assert.equal(r.valid,true,r.errors.join('; '));
+test('Подписанный ранее лист сохраняет исходный учёт препаратов сверх ФП',()=>{
+ const r=calculate(patient({drugFluid:'extra'}),{signed:true});assert.equal(r.valid,true,r.errors.join('; '));
  near(r.total,195);near(r.enteralMl,24);near(r.enteralCountedMl,0);near(r.enteralTrophicMl,24);
  near(r.glucoseGrams,12.17);near(r.aaGrams,3.9);near(r.aaMl,39);near(r.fatGrams,2.6);near(r.fatMl,13);
  near(r.drugMl,8);near(r.base,119);near(r.mixVolume,119);near(r.glucosePercent,12.17*100/119);near(r.mainLinePercent,r.glucosePercent);
@@ -41,7 +41,8 @@ test('Проводниковый раствор входит в основной
  const c=calculate({...base,carrier:'Глюкоза 5%',carrierMl:'10'});assert.equal(c.valid,true,c.errors.join('; '));
  near(c.base,105.8);near(c.mixVolume,75.04,0.01);near(c.baseRate,105.8/24);assert.equal(c.heparinUnits,145);near(c.ivTotal,171);near(c.allFluid,c.total);
  const i=calculate({...base,insulin:'0.05'});assert.equal(i.valid,true);near(i.insulinUnits,0.05*1.3*24);near(i.insulinMl,12);near(i.drugMl,20);near(i.ivTotal,171);near(i.base,105.8-12);
- const x=calculate({...base,insulin:'0.05',drugFluid:'extra'});near(x.ivTotal,191);near(x.base,105.8+8);
+ const x=calculate({...base,insulin:'0.05',drugFluid:'extra'});near(x.ivTotal,171);near(x.base,105.8-12);
+ const signed=calculate({...base,insulin:'0.05',drugFluid:'extra'},{signed:true});near(signed.ivTotal,191);near(signed.base,105.8+8);
 });
 test('mytpn, кардиотоник: Дофамин 4 % 5 мкг/кг/мин в 12 мл на 0,5 мл/ч = 0,234 мл раствора, 12 мл в сутки',()=>{
  const d=newMedicine('dopamine','dop');d.dose='5';
@@ -71,7 +72,7 @@ test('«Другие»: единицы с «/кг» умножаются на в
 });
 test('Вес сегодня для доз и «получит», вес для счёта — для питания',()=>{
  const r=calculate(patient({weightToday:'1200',weightYesterday:'1250',birthWeight:'1400'}));assert.equal(r.valid,true,r.errors.join('; '));
- near(r.kg,1.3);near(r.kgToday,1.2);near(r.medicines[0].doseMg,60);near(r.aaGrams,3.9);near(r.receivedPerKg,203/1.2);
+ near(r.kg,1.3);near(r.kgToday,1.2);near(r.medicines[0].doseMg,60);near(r.aaGrams,3.9);near(r.receivedPerKg,195/1.2);
  near(r.dynamics.dayGrams,-50);near(r.dynamics.dayPercent,-4);near(r.dynamics.birthPercent,-100*200/1400);assert.ok(r.warnings.some(w=>w.includes('за сутки')));
 });
 test('Справочник: 81 позиция mytpn плюс седация, все группы, у каждой записи подсказка и единица',()=>{
@@ -94,7 +95,7 @@ test('Восемь кормлений и дополнительные строк
 });
 test('Меньший раствор без глюкозы: вода или NaCl 0,9 % считаются как 0 %, не как 0,9 %',()=>{
  const w=calculate(patient({lowSolution:'water',lowGlucose:'77'})),n=calculate(patient({lowSolution:'nacl'}));
- assert.equal(w.valid,true);near(w.lowPercent,0);near(w.highMl,12.17*100/40);near(w.lowMl,119-w.highMl);near(n.highMl,w.highMl);
+ assert.equal(w.valid,true);near(w.lowPercent,0);near(w.highMl,12.17*100/40);near(w.lowMl,111-w.highMl);near(n.highMl,w.highMl);
 });
 test('Глюкоза выше 12,5 % предупреждает; когда не умещается даже 40 % — линия растёт сверх потребности с предупреждением',()=>{
  const warn=calculate(patient({gir:'10'}));assert.equal(warn.valid,true);assert.ok(warn.warnings.some(w=>w.includes('12,5')));

@@ -19,7 +19,7 @@ export type Inputs = {weight:string; day:string; gestation:string; fluid:string;
  weightToday:string; weightYesterday:string; birthWeight:string;
  /** Trophic mode controls nutrients only; every feeding volume counts towards the fluid target. */
  trophicRule:'kr'|'always';
- /** КР 2015: drug diluents are part of the daily volume; mytpn without the manual field keeps them on top. */
+ /** Legacy signed sheets may have added IV medicines outside the daily volume. */
  drugFluid:'included'|'extra';
  enteralMode:'perKg'|'daily'|'feeds'|'feeds8'; formulaId:string; enteralVolume:string; feedingMl:string; feedingCount:string;
  feeds:string[]; feedingRoute:string; extraFeeds:EnteralRow[];
@@ -439,7 +439,7 @@ export function changeMedicineMethod(m:Medicine,method:Medicine['method'],kg:num
  return {patch:{method,...(method==='amount'?{amount:decimalInput(value)}:{pump:decimalInput(value)})},error:''};
 }
 export type ElectrolyteVolumes={caMl:number|null;kclMl:number|null;nacl10Ml:number|null;nacl09Ml:number|null;mgMl:number|null;soluvitMl:number|null;dipeptivenMl:number|null;addamelMl:number|null;carrierMl:number|null;sumMl:number|null};
-export function calculate(p:Inputs){
+export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
  const errors:string[]=[];
  const issues:Issue[]=[];
  const warnings:string[]=[];
@@ -518,7 +518,8 @@ export function calculate(p:Inputs){
  const drugSum=medicines.some(m=>!m.valid)||kgToday===null||insulinMl===null?null:medicines.reduce((s,m)=>s+(m.fluidVolume??0),0)+insulinMl;
  if(drugSum!==null&&!Number.isFinite(drugSum))error('fluid','Суммарный объём лекарств превышает числовой диапазон');
  const drugMl=drugSum!==null&&Number.isFinite(drugSum)?drugSum:null;
- const drugsOnTop=(p.drugFluid??'included')==='extra';
+ // Preserve a signed prescription when viewing it. Never inherit this old mode in a draft.
+ const drugsOnTop=signed&&p.drugFluid==='extra';
  const fatLineMl=fatMl!==null&&vitalipidMl!==null?fatMl+vitalipidMl:null;
  const ru=(value:number,digits=1)=>value.toLocaleString('ru-RU',{maximumFractionDigits:digits});
  const parts=[total,enteralMl,enteralExtraFluid,aaMl,fatLineMl,drugsOnTop?0:drugMl,other,flush,carrierMl];
@@ -533,9 +534,15 @@ export function calculate(p:Inputs){
  const mixSnapped=rawMixVolume!==null&&Number.isFinite(rawMixVolume)&&Number.isFinite(tolerance)&&Math.abs(rawMixVolume)<=tolerance?0:rawMixVolume;
  const minGlucoseMl=glucoseGrams!==null&&high!==null&&high>0?glucoseGrams*100/high:glucoseGrams===0?0:null;
  const mixVolume=mixSnapped===null||minGlucoseMl===null?null:Math.max(mixSnapped,minGlucoseMl);
- const overshoot=mixSnapped!==null&&mixVolume!==null&&mixVolume>mixSnapped?mixVolume-mixSnapped:0;
+ const overshoot=mixSnapped!==null&&mixVolume!==null&&mixVolume-mixSnapped>1e-6?mixVolume-mixSnapped:0;
+ // Keep the remaining volume separate from what can be prepared from the chosen stock.
+ const fluidPlan={
+  baseAvailable:snapped, additions:fixedMl, glucoseAvailable:mixSnapped, minGlucoseMl,
+  highPercent:high, requiredPercent:mixSnapped!==null&&mixSnapped>0&&glucoseGrams!==null?glucoseGrams*100/mixSnapped:null,
+ };
  const base=mixVolume!==null&&fixedMl!==null?mixVolume+fixedMl:snapped!==null&&snapped<0?0:snapped;
- if(overshoot>0.05)warnings.push('Назначения не умещаются в суточную жидкость: в/в выйдет на '+ru(overshoot,1)+' мл больше расчёта'+((mixSnapped??0)<=0?' (глюкоза в максимальной концентрации, основной раствор только из неё и электролитов)':''));
+ const volumeWarning=overshoot>0?'Назначения не умещаются в суточную жидкость: в/в выйдет на '+ru(overshoot,2)+' мл больше расчёта'+(minGlucoseMl&&mixSnapped!==null&&mixSnapped<minGlucoseMl?' (глюкоза в максимальной концентрации)':''):null;
+ if(volumeWarning)warnings.push(volumeWarning);
  const lineMl=base;
  let lowMl:number|null=null,highMl:number|null=null;
  if(low!==null&&high!==null&&high<=low)error('highGlucose','Большая концентрация глюкозы должна превышать меньшую');
@@ -603,7 +610,7 @@ export function calculate(p:Inputs){
  const krTotal=krParenteral!==null&&krEnteral!==null?krParenteral+krEnteral:null;
  const kr={glucoseKcal:krGlucoseKcal,fatKcal:krFatKcal,parenteralKcal:krParenteral,enteralKcal:krEnteral,totalKcal:krTotal,perKg:krTotal!==null&&kg!==null&&kg>0?krTotal/kg:null};
  for(const [field,value] of [['fluid',total],['enteral',enteralMl],['aa',aaGrams],['aa',aaMl],['aaHours',aaRate],['fat',fatGrams],['fat',fatMl],['fatHours',fatRate],['gir',glucoseGrams],['calciumMlPerKg',caMl],['calciumContent',calciumMmol],['kcl',electrolytes.kclMl],['nacl10',electrolytes.nacl10Ml],['nacl09',electrolytes.nacl09Ml],['magnesium',electrolytes.mgMl],['soluvit',electrolytes.soluvitMl],['vitalipid',vitalipidMl],['dipeptiven',electrolytes.dipeptivenMl],['fluid',lineMl],['lowGlucose',lowMl],['highGlucose',highMl],['baseHours',baseRate],['gir',glucosePercent],['baseHours',actualGir],['heparin',heparinUnits],['insulin',insulinUnits],['fluid',ivTotal],['weightToday',receivedPerKg]] as [string,number|null][]){if(value!==null&&!Number.isFinite(value))error(field,'Расчёт превышает числовой диапазон');}
- return {valid:errors.length===0,errors,issues,warnings,kg,kgToday,dynamics,day,total,enteralMl,enteralCountedMl,enteralTrophicMl,enteralSubtracted,enteralNutrition,proteinPlan,aaGrams,aaMl,aaRate,aaPauses,aaInfusionHours,fatTotal,fatGrams,fatMl,vitalipidMl,fatLineMl,fatRate,glucoseTotal,glucoseGrams,calciumMmol,calciumMmolPerKg,caMl,electrolytes,carrierName,carrierMl,base:lineMl,overshootMl:overshoot,baseRate,glucosePercent,mainLinePercent,actualGir,girTotal,girEnteral,girIv,mixVolume,lowMl,highMl,lowPercent:low,drugMl,drugsOnTop,insulinUnits,insulinMl,heparinUnits,ivTotal,enteralExtraFluid,allFluid,receivedPerKg,kr,medicines,other,flush,sodium};
+ return {valid:errors.length===0,errors,issues,warnings,kg,kgToday,dynamics,day,total,enteralMl,enteralCountedMl,enteralTrophicMl,enteralSubtracted,enteralNutrition,proteinPlan,aaGrams,aaMl,aaRate,aaPauses,aaInfusionHours,fatTotal,fatGrams,fatMl,vitalipidMl,fatLineMl,fatRate,glucoseTotal,glucoseGrams,calciumMmol,calciumMmolPerKg,caMl,electrolytes,carrierName,carrierMl,base:lineMl,overshootMl:overshoot,fluidPlan,volumeWarning,baseRate,glucosePercent,mainLinePercent,actualGir,girTotal,girEnteral,girIv,mixVolume,lowMl,highMl,lowPercent:low,drugMl,drugsOnTop,insulinUnits,insulinMl,heparinUnits,ivTotal,enteralExtraFluid,allFluid,receivedPerKg,kr,medicines,other,flush,sodium};
 }
 export type Result=ReturnType<typeof calculate>;
 /** Actual volume above the entered target, after base recalculation. */

@@ -34,13 +34,16 @@ export function prepareMedicine(d:Drug,id:string,start:string):Medicine{
  return m;
 }
 
+// В карточке Канеовита латинская K. Врачи вводят её с обеих раскладок.
+const drugQuery=(s:string)=>s.trim().toLowerCase().replace(/^вит(?:амин)?\.?\s*[кk]$/u,'витамин k');
+
 export function DrugsBlock({p,r,update,notice}:{p:Inputs;r:Result;update:(patch:Partial<Inputs>)=>void;notice:(text:string)=>void}){
  const [tab,setTab]=useState('');const [query,setQuery]=useState('');const [active,setActive]=useState(0);const [open,setOpen]=useState(false);
  const [modal,setModal]=useState(false);const [filter,setFilter]=useState('');
  const search=useRef<HTMLInputElement>(null);const box=useRef<HTMLDivElement>(null);const seq=useRef(0);
  const current=TABS.find(t=>t[0]===tab);
  const groupDrugs=current?drugs.filter(d=>current[2].includes(d.group)):[];
- const q=query.trim().toLowerCase();
+ const q=drugQuery(query);
  const matches=q?[...groupDrugs.filter(d=>d.name.toLowerCase().startsWith(q)),...groupDrugs.filter(d=>!d.name.toLowerCase().startsWith(q)&&d.name.toLowerCase().includes(q))].slice(0,8):[];
  useEffect(()=>{if(tab)search.current?.focus();},[tab]);
  useEffect(()=>{const onDoc=(e:MouseEvent)=>{if(!box.current?.contains(e.target as Node))setOpen(false);};document.addEventListener('click',onDoc);return()=>document.removeEventListener('click',onDoc);},[]);
@@ -62,7 +65,7 @@ export function DrugsBlock({p,r,update,notice}:{p:Inputs;r:Result;update:(patch:
  };
  const setMed=(id:string,patch:Partial<Medicine>)=>update({medicines:p.medicines.map(m=>m.id===id?{...m,...patch}:m)});
  const remove=(id:string)=>update({medicines:p.medicines.filter(m=>m.id!==id)});
- const filtered=groupDrugs.filter(d=>!filter.trim()||d.name.toLowerCase().includes(filter.trim().toLowerCase())).slice().sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+ const filtered=groupDrugs.filter(d=>!filter.trim()||d.name.toLowerCase().includes(drugQuery(filter))).slice().sort((a,b)=>a.name.localeCompare(b.name,'ru'));
  let letter='';
  return <div className="drugs" id="drugs">
   <div className="dtabs" role="tablist">{TABS.map(([id,name,groups])=>{const n=p.medicines.filter(m=>groups.includes(m.group)).length;return <button key={id} type="button" role="tab" aria-pressed={id===tab} onClick={()=>{setTab(tab===id?'':id);setQuery('');setActive(0);}}>{name}{n>0&&<em>{n}</em>}</button>;})}</div>
