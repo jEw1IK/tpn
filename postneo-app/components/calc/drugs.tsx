@@ -29,7 +29,7 @@ export function shortHint(d:Drug):string{
 export function prepareMedicine(d:Drug,id:string,start:string):Medicine{
  const m=newMedicine(d.id,id);const at=start||'08:00';
  m.first=at;m.loadingFirst=at;
- if(d.kind==='intermittent'){const h=hintDose(d);if(h){m.dose=h.dose;m.interval=h.interval;if(h.loading){m.loading=true;m.loadingDose=h.loading;m.loadingVolume='2';m.loadingHours='0.5';m.loadingSource='подсказка справочника';}}m.volume='2';m.infusionHours='0.5';}
+ if(d.kind==='intermittent'){const h=hintDose(d);if(h){m.dose=h.dose;m.interval=h.interval;if(h.loading){m.loading=true;m.loadingDose=h.loading;m.loadingVolume='2';m.loadingHours='0.5';m.loadingSource='подсказка справочника';}}if(!d.oralOnly){m.volume='2';m.infusionHours='0.5';}}
  else if(d.kind==='blood')m.route='в/в (за 3 часа)';
  return m;
 }
@@ -123,7 +123,7 @@ function DrugCard({m,res,start,set,remove}:{m:Medicine;res:MedResult|undefined;s
     {needsDuration(m.route)&&<Cell m={m} k="infusionHours" label="за" unit="ч" bad={bad('infusionHours')||bad('minutes')} set={set}/>}
     {takesDilution(m.route)&&<><Cell m={m} k="volume" label="до" unit="мл" bad={bad('volume')} set={set}/>
     <CellSelect id={m.id+"-diluent"} label="в" value={m.diluent} options={diluents} onChange={diluent=>set({diluent})}/></>}
-    <CellSelect id={m.id+"-route"} label="путь" value={m.route} options={routes} onChange={route=>set({route})}/>
+    <CellSelect id={m.id+"-route"} label="путь" value={m.route} options={d?.oralOnly?['per os']:routes} onChange={route=>set({route})}/>
    </>}
    {!blood&&<button type="button" className="cell more" aria-expanded={more} onClick={()=>setMore(!more)}>{more?'скрыть':'ещё'}</button>}
   </div>

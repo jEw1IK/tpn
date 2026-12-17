@@ -1,7 +1,7 @@
 'use client';
 
 import {routeShort} from '@/lib/directory';
-import {clock,drugs,numeric,type Inputs,type Result} from '@/lib/tpn';
+import {clock,drugs,fluidExcessMl,numeric,type Inputs,type Result} from '@/lib/tpn';
 import {formatNumber as f,formatConcentration} from '@/lib/format';
 import {ru} from './fields';
 
@@ -24,12 +24,16 @@ export function SidePanel({p,r,rs,pending,aaName,fatName,headerIssues}:{p:Inputs
   ['Виталипид',v(rs.vitalipidMl,1)+' мл',''],
   ['Энтерально',f(rs.enteralMl,0)+' мл',f(en.volumePerKg,1)+' мл/кг'],
   ['Препараты '+(rs.drugsOnTop?'сверх объёма':'в объёме'),f(rs.drugMl,1)+' мл',p.medicines.length+' в листе'],
-  ['Всего за сутки',f(rs.total,0)+' мл',f(numeric(p.fluid),0)+' мл/кг','sum'],
+  ...(rs.enteralExtraFluid?[['Доп. энтеральная жидкость',f(rs.enteralExtraFluid,1)+' мл',''] as [string,string,string]]:[]),
+  ...(rs.flush?[['Промывки (в/в)',f(rs.flush,1)+' мл',''] as [string,string,string]]:[]),
+  ...(rs.other?[['Прочая жидкость (в/в)',f(rs.other,1)+' мл',''] as [string,string,string]]:[]),
+  ['Итого за сутки',f(rs.allFluid,1)+' мл','лимит '+f(rs.total,1)+' мл','sum'],
  ];
- const alerts=[...rs.errors,...(pending.length?['Пока без дозы, в баланс не вошли: '+pending.join(', ')]:[])];
+ const over=fluidExcessMl(rs);
+ const alerts=[...rs.errors,...(over>0?['Лимит жидкости превышен на '+f(over,2)+' мл. Проверьте назначение: дозы не снижены автоматически.']:[]),...(pending.length?['Пока без дозы, в баланс не вошли: '+pending.join(', ')]:[])];
  return <aside className="side glass" id="side" aria-label="Полученная инфузия">
   <h2 className="h">Полученная инфузия</h2>
-  <div className="big"><span data-testid="total-fluid">{f(rs.total,0)}</span><small>мл</small><span className={'pct'+(high?' w':'')}><span data-testid="line-percent">{v(rs.mainLinePercent,2)}</span> %</span></div>
+  <div className="big"><span data-testid="total-fluid">{f(rs.allFluid,1)}</span><small>мл</small><span className={'pct'+(high?' w':'')}><span data-testid="line-percent">{v(rs.mainLinePercent,2)}</span> %</span></div>
   <div className="hint">основной раствор {v(rs.base,1)} мл · {v(rs.baseRate,1)} мл/ч · в/в {v(rs.ivTotal,0)} мл</div>
   <dl className="conc" aria-label="Концентрация глюкозы">
    <div><dt>Глюкоза в растворе</dt><dd className={high?'w':undefined}>{v(rs.glucosePercent,2)} <small>%</small></dd><span>{v(rs.glucoseGrams,2)} г в {v(rs.mixVolume,1)} мл глюкозы</span></div>

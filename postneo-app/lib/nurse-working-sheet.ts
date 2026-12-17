@@ -148,7 +148,7 @@ export function buildWorkingRows(p:Inputs,r:Result):WorkingRows{
  const feeding=p.enteralMode==='feeds'?`${entered(p.feedingMl)} мл × ${entered(p.feedingCount)} кормлений`:
   p.enteralMode==='feeds8'?`по часам: ${feedingHours.map((hour,index)=>`${hour.slice(0,2)}ʰ ${entered(p.feeds[index]??'')}`).join(' · ')} мл${p.feedingRoute?`; ${p.feedingRoute.toLowerCase()}`:''}`:
   p.enteralMode==='daily'?`${entered(p.enteralVolume)} мл/сут`:`${entered(p.enteral)} мл/кг/сут`;
- const trophicNote=r.valid&&en.volumeMl?(en.counted?'':' Трофическое: сверх расчётной жидкости, нутриенты в ПП не учтены.'):'';
+ const trophicNote=r.valid&&en.volumeMl?(en.counted?'':' Трофическое: объём учтён в суточной жидкости, нутриенты в ПП не учтены.'):'';
  support.push(make(enteral,r.valid&&!en.formula&&r.enteralMl===0?'':`${en.formula?.name||'Смесь не выбрана'}; ${feeding}.${trophicNote}`,{marks:p.enteralMode==='feeds8'?feedingMarks(p.feeds,p.start):undefined}));
  for(const row of p.extraFeeds){
   const extra=fullRows.find(x=>x.id==='enteral-'+row.id);if(!extra)continue;

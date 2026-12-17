@@ -2,7 +2,7 @@ import {formatNumber as f} from '@/lib/format';
 import {formatDate,nextDate,sexNames,type PatientHeader} from '@/lib/patient-header';
 import {buildNurseHours,feedingMarks,type NurseHour} from '@/lib/nurse-sheet';
 import {buildWorkingRows,type WorkingRow} from '@/lib/nurse-working-sheet';
-import {drugs,numeric,type Inputs,type Result} from '@/lib/tpn';
+import {drugs,fluidExcessMl,numeric,type Inputs,type Result} from '@/lib/tpn';
 import {BrandMark} from '@/components/brand-mark';
 
 /* Печатный лист А4 альбомный: лицевая сторона с инфузиями и препаратами, оборот с кормлениями, КОС и диурезом.
@@ -50,10 +50,11 @@ function HourHead({hours}:{hours:NurseHour[]}){return <>{hours.map(x=><th key={x
 function Cols({hours,name}:{hours:NurseHour[];name:string}){return <colgroup><col className="d"/><col className="n" style={{width:name}}/><col className="v"/><col className="r"/>{hours.map(x=><col key={x.index}/>)}</colgroup>;}
 
 function Header({p,header,r,title,sub,compact}:{p:Inputs;header:PatientHeader;r:Result;title:string;sub:string;compact?:boolean}){
+ const over=fluidExcessMl(r);
  const dyn=r.dynamics;const dynText=dyn.dayGrams===null?'—':(dyn.dayGrams>0?'+':'')+f(dyn.dayGrams,0)+' г'+(dyn.birthPercent===null?'':' · '+f(dyn.birthPercent,0)+' %');
  const fields:[string,string,string?][]=[['Фамилия',p.surname.trim()||'—','name'],['№ истории',p.historyNumber.trim()||'—'],['Дата рожд.',formatDate(p.birthDate)],['Пол',sexNames[p.sex]||'—'],['Сутки',p.day||'—'],['ПКВ',header.pcv?header.pcv.weeks+' нед '+header.pcv.days+' дн':'—'],['ГВ при рожд.',(p.gestation||'—')+' нед '+(p.gestationDays||'0')+' дн'],['Масса рожд.',f(numeric(p.birthWeight),0)+' г'],['Сегодня',f(numeric(p.weightToday)??numeric(p.weight),0)+' г'],['Для счёта',f(numeric(p.weight),0)+' г'],['Динамика',dynText]];
  return <>
-  <header className="hd"><BrandMark className="mark"/><h1>{title}<small>{sub}</small></h1><div className="date"><span>Дата листа</span><b>{formatDate(p.sheetDate)}</b><i>расчётные сутки {formatDate(p.sheetDate)} {p.start} → {nextDate(p.sheetDate)} {p.start}</i></div></header>
+  <header className="hd"><BrandMark className="mark"/><h1>{title}<small>{over>0?<>ПРЕВЫШЕНИЕ ЛИМИТА: +{f(over,2)} мл · сверить с врачом до введения</>:sub}</small></h1><div className="date"><span>Дата листа</span><b>{formatDate(p.sheetDate)}</b><i>расчётные сутки {formatDate(p.sheetDate)} {p.start} → {nextDate(p.sheetDate)} {p.start}</i></div></header>
   {compact?<p className="patline">{fields.slice(0,2).map(([,v],i)=><b key={i}>{i?' · ':''}{v}</b>)}{fields.slice(2).map(([k,v])=><span key={k}> · {k} <b>{v}</b></span>)}</p>
    :<dl className="pat">{fields.map(([k,v,c])=><div key={k} className={c}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
  </>;
@@ -88,7 +89,7 @@ export function NurseSheet({p,r,header}:{p:Inputs;r:Result;header:PatientHeader}
  const summary:[string,React.ReactNode][]=[
   ['Физ. потребность',<>{show(r.total,0)} мл <small>{f(numeric(p.fluid),0)} мл/кг</small></>],
   ['Получит в/в',<>{show(r.ivTotal,0)} мл <small>{show(r.ivTotal!==null&&kg?r.ivTotal/kg:null,0)} мл/кг</small></>],
-  ['Энтерально',<>{show(r.enteralMl,0)} мл <small>{show(en.volumePerKg,0)} мл/кг{trophic?' троф.':''}</small></>],
+  ['Энтерально',<>{show(r.enteralMl,0)} мл <small>{r.enteralExtraFluid?'+ '+show(r.enteralExtraFluid,1)+' мл доп.':<>{show(en.volumePerKg,0)} мл/кг{trophic?' троф.':''}</>}</small></>],
   ['Основной раствор',<>{show(r.base,1)} мл <small>{show(r.mainLinePercent,2)} %</small></>],
   ['Глюкоза общ. / в/в',<>{f(numeric(p.gir),1)} / {show(r.girIv,1)} <small>мг/кг/мин · {show(r.glucoseGrams,1)} г</small></>],
   ['Белок всего · АК в/в',<>{show(r.proteinPlan.achievedPerKg,1)} · {show(r.proteinPlan.requiredIvPerKg,1)} <small>г/кг</small></>],
@@ -98,7 +99,7 @@ export function NurseSheet({p,r,header}:{p:Inputs;r:Result;header:PatientHeader}
  const continuous=(row:WorkingRow)=>{const m=p.medicines.find(x=>x.id===row.medicineId);const d=m&&drugs.find(x=>x.id===m.drug);return d?.kind==='continuous';};
  const feedMarks=feedingMarks(p.feeds,p.start);
  const extraRows=(p.extraFeeds??[]).map(row=>({row,res:en.rows.find(x=>x.id===row.id),marks:feedingMarks(row.feeds,p.start)}));
- const feedStatus=!r.valid?'':r.enteralMl?(en.counted?'учтено в суточной жидкости, Б/Ж/У смеси вычтены из в/в':'трофическое, сверх расчётной жидкости, в ПП не учтено'):'кормление не назначено; строки для записи, если его начнут';
+ const feedStatus=!r.valid?'':r.enteralMl?(en.counted?'учтено в суточной жидкости, Б/Ж/У смеси вычтены из в/в':'трофическое: объём учтён в суточной жидкости, Б/Ж/У смеси не вычтены из в/в'):'кормление не назначено; строки для записи, если его начнут';
  // Диурез и положение считают с 09:00 по трёхчасовым интервалам: 09–12, 12–15 … 06–09.
  const every3=hours.filter(x=>x.index%3===1);
  const labRows=['pH','pCO₂, мм рт. ст.','pO₂, мм рт. ст.','BE, ммоль/л','HCO₃⁻, ммоль/л','Лактат, ммоль/л','Na⁺','K⁺','Ca²⁺','Cl⁻','Hb, г/л','Ht, %','MetHb, %','Билирубин','Глюкоза, ммоль/л'];

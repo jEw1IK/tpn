@@ -13,35 +13,35 @@ function patient(patch={}){
   trophicRule:'kr',drugFluid:'extra',enteralMode:'feeds8',formulaId:'prenan-stage0',feeds:['3','3','3','3','3','3','3','3'],feedingRoute:'Зонд',medicines:[amp,net,vitd],...patch};
 }
 
-test('mytpn, базовый пациент без ввода «жидкости вне инфузии»: глюкоза 143 мл 8,5 %, АК 39 мл, СМОФ 13 мл, гепарин 91 Ед, в/в 203, всего 227, 174,6 мл/кг',()=>{
+test('Отклонение от myTPN: трофические 24 мл учтены, растворители идут сверх лимита в явном режиме',()=>{
  const r=calculate(patient());assert.equal(r.valid,true,r.errors.join('; '));
  near(r.total,195);near(r.enteralMl,24);near(r.enteralCountedMl,0);near(r.enteralTrophicMl,24);
  near(r.glucoseGrams,12.17);near(r.aaGrams,3.9);near(r.aaMl,39);near(r.fatGrams,2.6);near(r.fatMl,13);
- near(r.drugMl,8);near(r.base,143);near(r.mixVolume,143);near(r.glucosePercent,12.17*100/143);near(r.mainLinePercent,r.glucosePercent);
- near(r.lowMl+r.highMl,143);near(r.highMl*0.4+r.lowMl*0.05,12.17);
- near(r.baseRate,143/24);near(r.aaPauses,2);near(r.aaRate,39/22);near(r.fatRate,13/20);
- assert.equal(r.heparinUnits,91);near(r.ivTotal,203);near(r.allFluid,227);near(r.receivedPerKg,227/1.3);
+ near(r.drugMl,8);near(r.base,119);near(r.mixVolume,119);near(r.glucosePercent,12.17*100/119);near(r.mainLinePercent,r.glucosePercent);
+ near(r.lowMl+r.highMl,119);near(r.highMl*0.4+r.lowMl*0.05,12.17);
+ near(r.baseRate,119/24);near(r.aaPauses,2);near(r.aaRate,39/22);near(r.fatRate,13/20);
+ assert.equal(r.heparinUnits,79);near(r.ivTotal,179);near(r.allFluid,203);near(r.receivedPerKg,203/1.3);
  near(r.kr.glucoseKcal,48.68);near(r.kr.fatKcal,23.4);near(r.kr.parenteralKcal,72.08);near(r.kr.enteralKcal,0);near(r.kr.perKg,72.08/1.3);
  const vitd=r.medicines.find(m=>m.id==='vitd');assert.equal(vitd.valid,true);near(vitd.doseAmount,500);assert.equal(vitd.doseLabel,'МЕ');assert.equal(vitd.intravenous,false);near(vitd.fluidVolume,0);assert.deepEqual(vitd.times,[120]);
 });
-test('mytpn, растворители учтены в объёме (жидкость вне инфузии = 8): глюкоза 135 мл 9 %, гепарин 87 Ед, в/в 195',()=>{
+test('Растворители и трофическое питание входят в общий лимит, нутриенты не меняются',()=>{
  const r=calculate(patient({drugFluid:'included'}));assert.equal(r.valid,true,r.errors.join('; '));
- near(r.base,135);near(r.mixVolume,135);near(r.glucosePercent,12.17*100/135);assert.equal(r.heparinUnits,87);near(r.ivTotal,195);near(r.allFluid,219);near(r.receivedPerKg,219/1.3);
+ near(r.base,111);near(r.mixVolume,111);near(r.glucosePercent,12.17*100/111);assert.equal(r.heparinUnits,75);near(r.ivTotal,171);near(r.allFluid,195);near(r.receivedPerKg,195/1.3);
 });
 test('mytpn, электролиты и витамины: K 2, Na 10 % 3, Na 0,9 % 1 ммоль/кг, Ca 1 мл/кг, Mg 0,2, Солувит 1, Виталипид 4, Аддамель 1, Дипептивен 1',()=>{
  const r=calculate(patient({drugFluid:'included',kcl:'2',nacl10:'3',nacl09:'1',calciumMlPerKg:'1',calciumContent:'0.225',magnesium:'0.2',soluvit:'1',vitalipid:'4',addamel:'1',dipeptiven:'1'}));
  assert.equal(r.valid,true,r.errors.join('; '));
  const e=r.electrolytes;near(e.kclMl,2.6/0.56);near(e.nacl10Ml,3.9/1.7);near(e.nacl09Ml,1.3/0.15);near(e.caMl,1.3);near(e.mgMl,0.26);near(e.soluvitMl,1.3);near(e.dipeptivenMl,1.3);near(e.addamelMl,1);near(r.vitalipidMl,5.2);
- near(r.fatLineMl,18.2);near(r.fatRate,18.2/20);near(r.base,195-39-18.2-8);near(r.mixVolume,129.8-e.sumMl);near(r.mixVolume,109.04,0.01);
- near(r.glucosePercent,12.17*100/r.mixVolume);assert.ok(Math.abs(r.glucosePercent-11.2)<0.1);near(r.baseRate,129.8/24);assert.equal(r.heparinUnits,84);
- const h=calculate(patient({drugFluid:'included',kcl:'2',nacl10:'3',nacl09:'1',calciumMlPerKg:'1',calciumContent:'0.225',magnesium:'0.2',soluvit:'1',vitalipid:'4',addamel:'1',dipeptiven:'1',heparin:'1'}));assert.equal(h.heparinUnits,169);
+ near(r.fatLineMl,18.2);near(r.fatRate,18.2/20);near(r.base,195-24-39-18.2-8);near(r.mixVolume,105.8-e.sumMl);near(r.mixVolume,85.04,0.01);
+ near(r.glucosePercent,12.17*100/r.mixVolume);assert.ok(Math.abs(r.glucosePercent-14.3)<0.1);near(r.baseRate,105.8/24);assert.equal(r.heparinUnits,72);
+ const h=calculate(patient({drugFluid:'included',kcl:'2',nacl10:'3',nacl09:'1',calciumMlPerKg:'1',calciumContent:'0.225',magnesium:'0.2',soluvit:'1',vitalipid:'4',addamel:'1',dipeptiven:'1',heparin:'1'}));assert.equal(h.heparinUnits,145);
 });
-test('mytpn, проводниковый раствор и инсулин: 10 мл сверх объёма входят в скорость и гепарин; инсулин даёт Ед/сут и 12 мл',()=>{
+test('Проводниковый раствор входит в основной объём, инсулин в режиме учёта тоже входит в лимит',()=>{
  const base=patient({drugFluid:'included',kcl:'2',nacl10:'3',nacl09:'1',calciumMlPerKg:'1',calciumContent:'0.225',magnesium:'0.2',soluvit:'1',vitalipid:'4',addamel:'1',dipeptiven:'1',heparin:'1'});
  const c=calculate({...base,carrier:'Глюкоза 5%',carrierMl:'10'});assert.equal(c.valid,true,c.errors.join('; '));
- near(c.base,139.8);near(c.mixVolume,109.04,0.01);near(c.baseRate,139.8/24);assert.equal(c.heparinUnits,179);near(c.ivTotal,205);
- const i=calculate({...base,insulin:'0.05'});assert.equal(i.valid,true);near(i.insulinUnits,0.05*1.3*24);near(i.insulinMl,12);near(i.drugMl,20);near(i.ivTotal,195);near(i.base,129.8-12);
- const x=calculate({...base,insulin:'0.05',drugFluid:'extra'});near(x.ivTotal,215);near(x.base,129.8+8);
+ near(c.base,105.8);near(c.mixVolume,75.04,0.01);near(c.baseRate,105.8/24);assert.equal(c.heparinUnits,145);near(c.ivTotal,171);near(c.allFluid,c.total);
+ const i=calculate({...base,insulin:'0.05'});assert.equal(i.valid,true);near(i.insulinUnits,0.05*1.3*24);near(i.insulinMl,12);near(i.drugMl,20);near(i.ivTotal,171);near(i.base,105.8-12);
+ const x=calculate({...base,insulin:'0.05',drugFluid:'extra'});near(x.ivTotal,191);near(x.base,105.8+8);
 });
 test('mytpn, кардиотоник: Дофамин 4 % 5 мкг/кг/мин в 12 мл на 0,5 мл/ч = 0,234 мл раствора, 12 мл в сутки',()=>{
  const d=newMedicine('dopamine','dop');d.dose='5';
@@ -71,11 +71,11 @@ test('«Другие»: единицы с «/кг» умножаются на в
 });
 test('Вес сегодня для доз и «получит», вес для счёта — для питания',()=>{
  const r=calculate(patient({weightToday:'1200',weightYesterday:'1250',birthWeight:'1400'}));assert.equal(r.valid,true,r.errors.join('; '));
- near(r.kg,1.3);near(r.kgToday,1.2);near(r.medicines[0].doseMg,60);near(r.aaGrams,3.9);near(r.receivedPerKg,227/1.2);
+ near(r.kg,1.3);near(r.kgToday,1.2);near(r.medicines[0].doseMg,60);near(r.aaGrams,3.9);near(r.receivedPerKg,203/1.2);
  near(r.dynamics.dayGrams,-50);near(r.dynamics.dayPercent,-4);near(r.dynamics.birthPercent,-100*200/1400);assert.ok(r.warnings.some(w=>w.includes('за сутки')));
 });
 test('Справочник: 81 позиция mytpn плюс седация, все группы, у каждой записи подсказка и единица',()=>{
- assert.equal(drugs.length,157);assert.equal(new Set(drugs.map(d=>d.id)).size,drugs.length);
+ assert.equal(drugs.length,158);assert.equal(new Set(drugs.map(d=>d.id)).size,drugs.length);
  for(const g of groupOrder)assert.ok(drugs.some(d=>d.group===g),g);
  for(const d of drugs){assert.ok(d.unit,d.id);assert.equal(typeof d.hint,'string');const m=newMedicine(d.id,'x');assert.equal(m.group,d.group);}
  assert.equal(enteralFormulas.length,14);assert.deepEqual(feedingHours.length,8);
@@ -94,7 +94,7 @@ test('Восемь кормлений и дополнительные строк
 });
 test('Меньший раствор без глюкозы: вода или NaCl 0,9 % считаются как 0 %, не как 0,9 %',()=>{
  const w=calculate(patient({lowSolution:'water',lowGlucose:'77'})),n=calculate(patient({lowSolution:'nacl'}));
- assert.equal(w.valid,true);near(w.lowPercent,0);near(w.highMl,12.17*100/40);near(w.lowMl,143-w.highMl);near(n.highMl,w.highMl);
+ assert.equal(w.valid,true);near(w.lowPercent,0);near(w.highMl,12.17*100/40);near(w.lowMl,119-w.highMl);near(n.highMl,w.highMl);
 });
 test('Глюкоза выше 12,5 % предупреждает; когда не умещается даже 40 % — линия растёт сверх потребности с предупреждением',()=>{
  const warn=calculate(patient({gir:'10'}));assert.equal(warn.valid,true);assert.ok(warn.warnings.some(w=>w.includes('12,5')));
@@ -111,4 +111,13 @@ test('mytpn, второй пациент 2400 г/2 сут с учтённым к
  close(r.mixVolume,105.3);close(r.glucosePercent,10.2);close(r.base,112);close(r.electrolytes.kclMl,4.3);close(r.caMl,2.4);assert.equal(r.heparinUnits,75);
  close(r.baseRate,4.7);close(r.fatRate,0.1);close(r.ivTotal,160);close(r.allFluid,240);close(r.receivedPerKg,100);close(r.kr.enteralKcal,64);close(r.kr.parenteralKcal,46.7);close(r.kr.perKg,46.1);
  close(r.aaPauses,1.5);close(r.aaRate,37/22.5);close(r.medicines[0].doseMg,120);assert.deepEqual(r.medicines[0].times,[0,480,960]);close(r.drugMl,9);
+});
+
+test('Аптека: Гипотиазид находится по МНН и торговому названию, без предзаполнения или в/в пути',()=>{
+ const d=drugs.find(d=>d.id==='ph-hydrochlorothiazide');
+ assert.match(d.name,/гипотиазид/i);assert.match(d.name,/гидрохлоротиазид/i);
+ const entry=newMedicine(d.id,'synthetic');
+ assert.equal(entry.route,'per os');assert.equal(entry.dose,'');assert.equal(entry.interval,'');assert.equal(entry.stock,'');
+ const invalid=calculateMedicine({...entry,route:'в/в'},1,'00:00');
+ assert.equal(invalid.valid,false);assert.ok(invalid.issues.some(i=>i.field==='route'));
 });

@@ -4,7 +4,7 @@ import {pharmacyDrugs} from './pharmacy-data.ts';
 export type Group='antibiotic'|'antifungal'|'hormone'|'analeptic'|'other'|'blood'|'vasoactive'|'cardiac'|'sedation';
 export type DrugKind='intermittent'|'continuous'|'blood';
 /** stock — исходная концентрация формы (мг/мл) для периодических препаратов; percent — для непрерывных (мг/мл = percent × 10); diluent и route — значения по умолчанию в новой карточке. */
-export type Drug={id:string;name:string;group:Group;unit:string;kind:DrugKind;hint:string;source?:string;sourceLabel?:string;percent?:number;stock?:number;diluent?:string;route?:string};
+export type Drug={id:string;name:string;group:Group;unit:string;kind:DrugKind;hint:string;source?:string;sourceLabel?:string;percent?:number;stock?:number;diluent?:string;route?:string;oralOnly?:boolean};
 
 export const groupNames:Record<Group,string>={
  antibiotic:'Антибиотики',antifungal:'Противогрибковые и противовирусные',hormone:'Гормоны',analeptic:'Аналептики',

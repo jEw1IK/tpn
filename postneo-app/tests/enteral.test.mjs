@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculate,calculateEnteral,changeEnteralMode,enteralFormulas,example,blank} from '../lib/tpn.ts';
+import {calculate,fluidExcessMl,calculateEnteral,changeEnteralMode,enteralFormulas,example,blank} from '../lib/tpn.ts';
 const near=(actual,expected)=>assert.ok(actual!==null&&Math.abs(actual-expected)<1e-9,`${actual} != ${expected}`);
 const p=()=>({...example(),formulaId:'nutrilon-pre-0'});
 
@@ -47,11 +47,11 @@ test('Изменение массы сохраняет суточные нутр
  const a=calculateEnteral({...p(),weight:'1000',enteralMode:'daily',enteralVolume:'100'}),b=calculateEnteral({...p(),weight:'2000',enteralMode:'daily',enteralVolume:'100'});
  assert.deepEqual(a.daily,b.daily);near(b.perKg.proteinG,1.3);
 });
-test('Трофическое питание (8 мл = 6,2 мл/кг) идёт сверх объёма и не меняет парентеральные дозы',()=>{
+test('Трофическое питание входит в лимит жидкости и не меняет парентеральные дозы',()=>{
  const a=calculate(example()),b=calculate({...p(),enteralMode:'feeds',feedingMl:'1',feedingCount:'8'});
  assert.equal(b.valid,true);near(b.enteralMl,8);assert.equal(b.enteralNutrition.counted,false);near(b.enteralCountedMl,0);near(b.enteralTrophicMl,8);
- near(b.base,a.base);near(b.aaGrams,a.aaGrams);near(b.glucoseGrams,a.glucoseGrams);near(b.fatGrams,a.fatGrams);
- near(b.ivTotal,a.ivTotal);near(b.allFluid,b.total+8);near(b.receivedPerKg,(156+8)/1.3);
+ near(b.base,a.base-8);near(b.aaGrams,a.aaGrams);near(b.glucoseGrams,a.glucoseGrams);near(b.fatGrams,a.fatGrams);
+ near(b.ivTotal,a.ivTotal-8);near(b.allFluid,b.total);near(b.receivedPerKg,156/1.3);
  const c=calculate({...p(),enteralMode:'feeds',feedingMl:'1',feedingCount:'8',trophicRule:'always'});
  // 8 мл Пре 0: белок 0,208 → 0,2 г, жиры 0,304 → 0,3 г, углеводы 0,664 → 0,7 г (шаг 0,1 г); АК 4,6 → 4,4 г (−2 мл), эмульсия 2,0 → 1,7 г (−1,5 мл)
  near(c.base,a.base-8+2+1.5);near(c.aaGrams,a.aaGrams-.2);near(c.fatGrams,a.fatGrams-.3);near(c.glucoseGrams,a.glucoseGrams-.7);
@@ -122,4 +122,31 @@ test('Переполнение и потеря ненулевого объёма
  assert.equal(changeEnteralMode({...p(),weight:'9'.repeat(308),enteral:'9'.repeat(308)},'daily').patch,null);
  const tiny='0.'+'0'.repeat(323)+'5';
  assert.equal(changeEnteralMode({...p(),weight:'1',enteral:tiny},'daily').patch,null);
+});
+
+test('Дополнительная энтеральная жидкость и промывки входят в лимит отдельно и не меняют нутриенты смеси',()=>{
+ const input={...p(),enteralMode:'feeds',feedingMl:'1',feedingCount:'8'};
+ const baseline=calculate(input);
+ const extended=calculate({...input,enteralExtraFluid:'3,5',flush:'2',other:'1'});
+ assert.equal(extended.valid,true,extended.errors.join('; '));
+ near(extended.base,baseline.base-6.5); near(extended.ivTotal,baseline.ivTotal-3.5);
+ near(extended.allFluid,extended.total); near(extended.aaMl,baseline.aaMl);
+ assert.deepEqual(extended.enteralSubtracted,baseline.enteralSubtracted);
+ assert.equal(calculate({...input,enteralExtraFluid:'-1'}).valid,false);
+});
+
+test('Регрессия: 16 мл кормлений 8 × 2 уже входят в цель 120 мл, а Аминовен остаётся отдельной линией',()=>{
+ const r=calculate({...p(),weight:'1000',fluid:'120',enteralMode:'feeds',feedingMl:'2',feedingCount:'8',aa:'3',fat:'1',lowGlucose:'5',highGlucose:'40',medicines:[]});
+ assert.equal(r.valid,true,r.errors.join('; ')); near(r.aaMl,30); near(r.fatLineMl,5);near(r.enteralMl,16);near(r.base,69);near(r.ivTotal,104);near(r.allFluid,120);
+});
+
+test('При расширении кормлений уменьшается основа; если места больше нет, остаток превышения виден без изменения АК',()=>{
+ const input={...p(),weight:'1000',fluid:'120',enteralMode:'feeds',feedingMl:'1',feedingCount:'8',aa:'3',fat:'1',lowGlucose:'5',highGlucose:'40',medicines:[]};
+ const before=calculate(input),after=calculate({...input,feedingMl:'2'});
+ near(before.base-after.base,8); near(after.allFluid,120); near(after.aaMl,before.aaMl);
+ near(fluidExcessMl(after),0);
+ const excess=calculate({...input,feedingMl:'2',enteralExtraFluid:'90'});
+ assert.equal(excess.valid,true);near(excess.enteralMl,16);near(excess.enteralExtraFluid,90);near(excess.aaMl,30);
+ assert.ok(excess.base<after.base);
+ near(fluidExcessMl(excess),excess.allFluid-120);assert.ok(fluidExcessMl(excess)>0);
 });

@@ -208,7 +208,7 @@ test('Баланс жидкости и масса глюкозы сохраня�
  for(let i=0;i<100;i++){
   const p=example();Object.assign(p,{weight:String(600+i*7),formulaId:'nutrilon-pre-0',fluid:String(100+i%60),enteral:String(i%20),aa:String(i%4),fat:String(i%3),calcium:String(i%2),lowGlucose:'0',highGlucose:'50',baseHours:String(4+i%21),medicines:[]});
   const r=calculate(p);assert.equal(r.valid,true,JSON.stringify(r.errors));
-  near(r.base+r.aaMl+r.fatMl+r.enteralCountedMl+r.drugMl+r.other+r.flush,r.total);near(r.allFluid,r.total+r.enteralTrophicMl);
+  near(r.base+r.aaMl+r.fatMl+r.enteralMl+r.drugMl+r.other+r.flush,r.total);near(r.allFluid,r.total);
   near(r.lowMl+r.highMl+r.caMl,r.base);near(r.highMl*0.5,r.glucoseGrams);
   near(r.baseRate*Number(p.baseHours),r.base);
  }

@@ -17,13 +17,13 @@ export type Inputs = {weight:string; day:string; gestation:string; fluid:string;
  gestationDays:string; pcvMode:'auto'|'manual'; pcvWeeks:string; pcvDays:string;
  /** Weight today drives drug doses and «получит мл/кг»; `weight` (вес для счёта) drives nutrition. Empty = same as weight. */
  weightToday:string; weightYesterday:string; birthWeight:string;
- /** КР 2015: enteral volume below 25 ml/kg/day is trophic — on top of the need, nutrients not counted. */
+ /** Trophic mode controls nutrients only; every feeding volume counts towards the fluid target. */
  trophicRule:'kr'|'always';
  /** КР 2015: drug diluents are part of the daily volume; mytpn without the manual field keeps them on top. */
  drugFluid:'included'|'extra';
  enteralMode:'perKg'|'daily'|'feeds'|'feeds8'; formulaId:string; enteralVolume:string; feedingMl:string; feedingCount:string;
  feeds:string[]; feedingRoute:string; extraFeeds:EnteralRow[];
- other:string; flush:string;
+ other:string; flush:string; enteralExtraFluid?:string;
  aa:string; aaPercent:string; aaHours:string; aaPause:'on'|'off'; fat:string; fatPercent:string; fatHours:string; gir:string; baseHours:string;
  /** Calcium gluconate 10 % in ml/kg/day, the way КР 2015 (таблица 3) and the sheet state it; calciumContent converts to mmol. */
  calciumMlPerKg:string; calciumContent:string;
@@ -48,7 +48,7 @@ export function example():Inputs {
  const n=newMedicine('netil','example-net');Object.assign(n,{dose:'3',interval:'12',route:'в/в (за 30 мин)',volume:'2',first:'09:00'});
  return {surname:'Тестовый',historyNumber:'УЧ-001',birthDate:'2026-10-04',sheetDate:'2026-10-06',sex:'male',hospitalDay:'3',gestationDays:'0',pcvMode:'auto',pcvWeeks:'',pcvDays:'',weight:'1300',day:'3',gestation:'30',fluid:'120',
  weightToday:'',weightYesterday:'',birthWeight:'',trophicRule:'kr',drugFluid:'included',
- enteral:'0',enteralMode:'perKg',formulaId:'none',enteralVolume:'0',feedingMl:'0',feedingCount:'8',feeds:emptyFeeds(),feedingRoute:'',extraFeeds:[],other:'0',flush:'0',
+ enteral:'0',enteralMode:'perKg',formulaId:'none',enteralVolume:'0',feedingMl:'0',feedingCount:'8',feeds:emptyFeeds(),feedingRoute:'',extraFeeds:[],other:'0',flush:'0',enteralExtraFluid:'',
  aa:'3.5',aaPercent:'10',aaHours:'24',aaPause:'off',fat:'1.5',fatPercent:'20',fatHours:'24',gir:'7',baseHours:'24',calciumMlPerKg:'2',calciumContent:'0.225',
  kcl:'0',kclMmolPerMl:'0.56',nacl10:'0',nacl10MmolPerMl:'1.7',nacl09:'0',nacl09MmolPerMl:'0.15',magnesium:'0',soluvit:'0',vitalipid:'0',addamel:'0',dipeptiven:'0',heparin:'0.5',insulin:'0',carrier:'none',carrierMl:'0',
  lowSolution:'glucose',lowGlucose:'10',highGlucose:'20',start:'08:00',medicines:[a,n]};
@@ -75,7 +75,7 @@ export const enteralFormulas:readonly EnteralFormula[]=[
 
 /** Label values are per 100 mL of prepared formula, never per 100 mL of water. */
 export type EnteralRowResult={id:string;formula:EnteralFormula|null;volumeMl:number|null;daily:Nutrients|null;route:string};
-/** The КР 2015 trophic threshold: below it the feeding is on top of the need and its nutrients are not counted. */
+/** Below this trophic threshold nutrients are not subtracted in KR mode; all fluid still counts. */
 export const trophicThresholdMlPerKg=25;
 /** Infusion pumps in the unit are set in steps of 0.1 ml/h; the slowest rate is 0.1 ml/h. */
 export const pumpMinMlPerHour=0.1;
@@ -327,6 +327,8 @@ export function calculateMedicine(m:Medicine,kg:number,start:string,sheetDate=''
  if(!d)error('drug','Неизвестный препарат');
  if(!['intermittent','continuous'].includes(m.mode))error('mode','Проверьте режим введения');
  const intravenous=isIntravenousRoute(m.route);const oral=isOralRoute(m.route);
+ if(d?.oralOnly&&!oral)error('route','Для этой лекарственной формы допустим только приём внутрь');
+ if(d?.oralOnly&&m.mode!=='intermittent')error('mode','Эта лекарственная форма не предназначена для инфузии');
  const routeTime=routeMinutes(m.route);
  /** Hours entered by the doctor win; the legacy minutes field still works for older inputs. */
  const durationField=(hoursKey:'infusionHours'|'loadingHours',minutesKey:'minutes'|'loadingMinutes')=>String(m[hoursKey]??'').trim()!==''?hoursKey:String(m[minutesKey]??'').trim()!==''?minutesKey:hoursKey;
@@ -460,6 +462,7 @@ export function calculate(p:Inputs){
  if(time(p.start)===null)error('start','Укажите начало расчётных суток');
  const enteralNutrition=calculateEnteral(p);for(const issue of enteralNutrition.issues)if(issue.field!=='weight')error(issue.field,issue.message);
  const fluid=get('fluid','Укажите суточную жидкость',true),other=get('other','Укажите прочую жидкость'),flush=get('flush','Укажите объём промывок');
+ const enteralExtraFluid=String(p.enteralExtraFluid??'').trim()===''?0:get('enteralExtraFluid','Укажите дополнительную энтеральную жидкость в мл/сут');
  const proteinPlan=calculateProteinPlan(p,enteralNutrition);
  for(const item of proteinPlan.issues)if(!issues.some(x=>x.field===item.field&&x.medicineId===item.medicineId)){errors.push(item.message);issues.push(item);}
  const aaGrams=proteinPlan.requiredIvGrams;
@@ -518,9 +521,9 @@ export function calculate(p:Inputs){
  const drugsOnTop=(p.drugFluid??'included')==='extra';
  const fatLineMl=fatMl!==null&&vitalipidMl!==null?fatMl+vitalipidMl:null;
  const ru=(value:number,digits=1)=>value.toLocaleString('ru-RU',{maximumFractionDigits:digits});
- const parts=[total,enteralCountedMl,aaMl,fatLineMl,drugsOnTop?0:drugMl,other,flush,carrierMl];
- // Main line (glucose + electrolytes + vitamins + carrier). The carrier is on top of the need, as in mytpn.
- const rawBase=parts.every(v=>v!==null)?total!-enteralCountedMl!-aaMl!-fatLineMl!-(drugsOnTop?0:drugMl!)-other!-flush!+carrierMl!:null;
+ const parts=[total,enteralMl,enteralExtraFluid,aaMl,fatLineMl,drugsOnTop?0:drugMl,other,flush,carrierMl];
+ // Main line (glucose + electrolytes + vitamins + carrier). The carrier is one component of the main line, within the daily fluid target.
+ const rawBase=parts.every(v=>v!==null)?total!-enteralMl!-enteralExtraFluid!-aaMl!-fatLineMl!-(drugsOnTop?0:drugMl!)-other!-flush!:null;
  const tolerance=Number.EPSILON*16*Math.max(1,...parts.map(v=>Math.abs(v??0)));
  const snapped=rawBase!==null&&Number.isFinite(rawBase)&&Number.isFinite(tolerance)&&Math.abs(rawBase)<=tolerance?0:rawBase;
  // Электролиты, проводник и глюкоза в максимальной концентрации не сжимаются: если они не умещаются в суточную жидкость,
@@ -591,7 +594,7 @@ export function calculate(p:Inputs){
  const lineNaMmol=nacl10!==null&&nacl09!==null&&kg!==null&&lowMl!==null?nacl10*kg+nacl09*kg+(p.lowSolution==='nacl'?lowMl*naPerMl09:0)+(isSaline(carrierName)?(carrierMl??0)*naPerMl09:0):null;
  const sodiumTotal=diluentNaMmol!==null&&lineNaMmol!==null?diluentNaMmol+lineNaMmol:null;
  const sodium={diluentMmol:diluentNaMmol,lineMmol:lineNaMmol,totalMmol:sodiumTotal,perKg:sodiumTotal!==null&&kg?sodiumTotal/kg:null,diluentPerKg:diluentNaMmol!==null&&kg?diluentNaMmol/kg:null};
- const allFluid=ivTotal!==null&&enteralMl!==null?ivTotal+enteralMl:null;
+ const allFluid=ivTotal!==null&&enteralMl!==null&&enteralExtraFluid!==null?ivTotal+enteralMl+enteralExtraFluid:null;
  const receivedPerKg=allFluid!==null&&kgToday!==null&&kgToday>0?allFluid/kgToday:null;
  // Energy by КР 2015 раздел 12 (as in mytpn): glucose 4 kcal/g, fat 9 kcal/g, amino acids not counted, enteral only when counted.
  const krGlucoseKcal=glucoseGrams===null?null:4*glucoseGrams,krFatKcal=fatGrams===null?null:9*fatGrams;
@@ -600,9 +603,15 @@ export function calculate(p:Inputs){
  const krTotal=krParenteral!==null&&krEnteral!==null?krParenteral+krEnteral:null;
  const kr={glucoseKcal:krGlucoseKcal,fatKcal:krFatKcal,parenteralKcal:krParenteral,enteralKcal:krEnteral,totalKcal:krTotal,perKg:krTotal!==null&&kg!==null&&kg>0?krTotal/kg:null};
  for(const [field,value] of [['fluid',total],['enteral',enteralMl],['aa',aaGrams],['aa',aaMl],['aaHours',aaRate],['fat',fatGrams],['fat',fatMl],['fatHours',fatRate],['gir',glucoseGrams],['calciumMlPerKg',caMl],['calciumContent',calciumMmol],['kcl',electrolytes.kclMl],['nacl10',electrolytes.nacl10Ml],['nacl09',electrolytes.nacl09Ml],['magnesium',electrolytes.mgMl],['soluvit',electrolytes.soluvitMl],['vitalipid',vitalipidMl],['dipeptiven',electrolytes.dipeptivenMl],['fluid',lineMl],['lowGlucose',lowMl],['highGlucose',highMl],['baseHours',baseRate],['gir',glucosePercent],['baseHours',actualGir],['heparin',heparinUnits],['insulin',insulinUnits],['fluid',ivTotal],['weightToday',receivedPerKg]] as [string,number|null][]){if(value!==null&&!Number.isFinite(value))error(field,'Расчёт превышает числовой диапазон');}
- return {valid:errors.length===0,errors,issues,warnings,kg,kgToday,dynamics,day,total,enteralMl,enteralCountedMl,enteralTrophicMl,enteralSubtracted,enteralNutrition,proteinPlan,aaGrams,aaMl,aaRate,aaPauses,aaInfusionHours,fatTotal,fatGrams,fatMl,vitalipidMl,fatLineMl,fatRate,glucoseTotal,glucoseGrams,calciumMmol,calciumMmolPerKg,caMl,electrolytes,carrierName,carrierMl,base:lineMl,overshootMl:overshoot,baseRate,glucosePercent,mainLinePercent,actualGir,girTotal,girEnteral,girIv,mixVolume,lowMl,highMl,lowPercent:low,drugMl,drugsOnTop,insulinUnits,insulinMl,heparinUnits,ivTotal,allFluid,receivedPerKg,kr,medicines,other,flush,sodium};
+ return {valid:errors.length===0,errors,issues,warnings,kg,kgToday,dynamics,day,total,enteralMl,enteralCountedMl,enteralTrophicMl,enteralSubtracted,enteralNutrition,proteinPlan,aaGrams,aaMl,aaRate,aaPauses,aaInfusionHours,fatTotal,fatGrams,fatMl,vitalipidMl,fatLineMl,fatRate,glucoseTotal,glucoseGrams,calciumMmol,calciumMmolPerKg,caMl,electrolytes,carrierName,carrierMl,base:lineMl,overshootMl:overshoot,baseRate,glucosePercent,mainLinePercent,actualGir,girTotal,girEnteral,girIv,mixVolume,lowMl,highMl,lowPercent:low,drugMl,drugsOnTop,insulinUnits,insulinMl,heparinUnits,ivTotal,enteralExtraFluid,allFluid,receivedPerKg,kr,medicines,other,flush,sodium};
 }
 export type Result=ReturnType<typeof calculate>;
+/** Actual volume above the entered target, after base recalculation. */
+export function fluidExcessMl(r:Pick<Result,'valid'|'total'|'allFluid'>):number {
+ if(!r.valid||r.total===null||r.allFluid===null)return 0;
+ const excess=r.allFluid-r.total;
+ return Number.isFinite(excess)&&excess>1e-6?excess:0;
+}
 
 /** Administration time for the sheet, in hours as the doctor entered it: 30 min → «0,5 ч». */
 export function hoursLabel(minutes:number|null|undefined):string{
