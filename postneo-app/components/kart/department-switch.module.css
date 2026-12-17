@@ -1,0 +1,44 @@
+.switcher {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--input);
+  border-radius: 14px;
+  background: var(--background);
+}
+
+.switcher > span,
+.switcher > a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  border-radius: 10px;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.switcher > span {
+  background: var(--destructive);
+  color: var(--background);
+}
+
+.switcher > a:hover {
+  background: var(--secondary);
+}
+
+.switcher small {
+  border: 1px solid;
+  border-radius: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+@media (max-width: 380px) {
+  .switcher > a, .switcher > span { gap: 3px; font-size: 13px; }
+  .switcher small { padding: 0 3px; }
+}
