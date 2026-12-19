@@ -40,7 +40,7 @@ const own:Record<string,Partial<Drug>>={
  'hormone-prednizolon':{name:'Преднизолон 30 мг/мл',stock:30},
  'hormone-gidrokortizon':{name:'Гидрокортизон 100 мг фл (Солу-Кортеф)'},
  'analeptic-eufillin-2-4':{name:'Эуфиллин 2,4 % (24 мг/мл)',stock:24},
- 'analeptic-kofein-benzoat-na-20':{name:'Кофеин-бензоат натрия 20 % (200 мг/мл)',stock:200},
+ 'analeptic-kofein-benzoat-na-20':{name:'Кофеин-бензоат натрия 20 % (200 мг/мл)',stock:200,hint:'Кофеин-бензоат натрия · 200 мг/мл'},
  'other-vit-d':{name:'Витамин D (Аквадетрим 15 000 МЕ/мл)',unit:'МЕ',route:'per os',hint:'1 капля ≈ 500 МЕ. 500–1000 МЕ/сут внутрь с 10–14 сут жизни, недоношенным по протоколу.'},
  'other-ursofalk':{name:'Урсодезоксихолевая кислота (Урцевел 250 мг капс.)',route:'per os',hint:'Холестаз: 10–15 мг/кг каждые 12 ч внутрь; содержимое капсулы делится аптекой.'},
  'other-cpironolakton':{name:'Спиронолактон 25 мг таб (внутрь)',route:'per os'},

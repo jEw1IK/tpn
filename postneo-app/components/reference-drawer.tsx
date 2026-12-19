@@ -1,14 +1,15 @@
 'use client';
 
 import {useEffect,useState} from 'react';
+import {EnergyGuide} from '@/components/nutrition-guide';
 import {X} from 'lucide-react';
 import {fluidNeed,fluidNeedColumns,fluidNeedCorrections,fluidNeedRows,fluidNeedRules,fluidNeedSource} from '@/lib/fluid-need';
 import {anemiaRows,anemiaVerdict,biliBandIndex,biliBands,biliHourIndex,biliHourLabels,biliVerdict,electrolyteTargets,lipidControl,nutrientTargets,transfusionDefaults,transfusionPerKg} from '@/lib/reference';
 import {numeric,type Inputs} from '@/lib/tpn';
 import {formatNumber as f} from '@/lib/format';
 
-export type RefTab='fluid'|'bili'|'anemia'|'pn';
-const tabs:[RefTab,string][]=[['fluid','Жидкость'],['bili','Билирубин'],['anemia','Анемия'],['pn','Нормы ПП']];
+export type RefTab='fluid'|'bili'|'anemia'|'pn'|'energy';
+const tabs:[RefTab,string][]=[['fluid','Жидкость'],['energy','Калорийность'],['bili','Билирубин'],['anemia','Анемия'],['pn','Нормы ПП']];
 const ru=(s:string)=>s.replace('.',',');
 
 function Num({id,label,unit,value,onChange}:{id:string;label:string;unit?:string;value:string;onChange:(v:string)=>void}){
@@ -32,12 +33,13 @@ export function ReferenceDrawer({open,tab,onTab,onClose,p}:{open:boolean;tab:Ref
   <div className="veil" onClick={onClose}/>
   <div className="pane glass">
    <div className="dh"><h2 id="ref-title">Методичка</h2><span className="hint">{who}</span><button type="button" className="x" onClick={onClose} aria-label="Закрыть"><X size={18}/></button></div>
-   <div className="dtabs" role="tablist">{tabs.map(([id,name])=><button key={id} type="button" role="tab" aria-pressed={id===tab} onClick={()=>onTab(id)}>{name}</button>)}</div>
-   <div className="db">
+   <div className="dtabs" role="tablist">{tabs.map(([id,name])=><button key={id} type="button" role="tab" aria-selected={id===tab} aria-pressed={id===tab} onClick={()=>onTab(id)}>{name}</button>)}</div>
+   <div className="db" key={tab}>
+    {tab==='energy'&&<EnergyGuide p={p}/>}
     {tab==='fluid'&&<FluidTab p={p}/>}
     {tab==='bili'&&<BiliTab rc={rc} set={set}/>}
     {tab==='anemia'&&<AnemiaTab rc={rc} set={set} kg={kg}/>}
-    {tab==='pn'&&<PnTab/>}
+    {tab==='pn'&&<PnTab onEnergy={()=>onTab('energy')}/>}
    </div>
   </div>
  </div>;
@@ -46,7 +48,7 @@ export function ReferenceDrawer({open,tab,onTab,onClose,p}:{open:boolean;tab:Ref
 function FluidTab({p}:{p:Inputs}){
  const need=fluidNeed(numeric(p.weight),numeric(p.day));
  return <>
-  <h3>Физиологическая потребность, мл/кг/сут</h3>
+  <h3>ФП — физиологическая потребность в жидкости, мл/кг/сут</h3>
   <p>КР РАСПМ «Парентеральное питание новорождённых», 2015, таблица 1. Подсвечена клетка пациента.</p>
   <table className="rt"><thead><tr><th>Возраст</th>{fluidNeedColumns.map(c=><th key={c.id}>{c.label}</th>)}</tr></thead><tbody>{fluidNeedRows.map((row,ri)=><tr key={row.label} className={ri===need.row?'cur':undefined}><td><b>{row.label}</b><br/><span className="hint">{row.days}</span></td>{row.ranges.map((r,ci)=><td key={ci} className={ri===need.row&&ci===need.column?'cur':undefined}>{r[0]}–{r[1]}</td>)}</tr>)}</tbody></table>
   <h3>Поправки к расчёту</h3>
@@ -104,11 +106,12 @@ function Fragment2({r}:{r:(typeof anemiaRows)[number]}){
  return <><tr><td><b>{r.days}</b></td><td>капиллярная</td><td>≤ {r.cap[0]} (Ht {r.capHt[0]} %)</td><td>≤ {r.cap[1]} (Ht {r.capHt[1]} %)</td></tr><tr><td/><td>венозная</td><td>≤ {r.ven[0]}</td><td>≤ {r.ven[1]}</td></tr></>;
 }
 
-function PnTab(){
+function PnTab({onEnergy}:{onEnergy:()=>void}){
  return <>
   <h3>Нутриенты: старт, шаг, цель</h3>
   <table className="rt"><thead><tr><th>Компонент</th><th>Старт</th><th>Шаг</th><th>Цель, недонош.</th><th>Цель, донош.</th></tr></thead><tbody>{nutrientTargets.map(r=><tr key={r[0]}><td>{r[0]}</td>{r.slice(1).map((x,i)=><td key={i}>{x}</td>)}</tr>)}</tbody></table>
-  <p>GIR = концентрация % × скорость мл/ч ÷ (6 × масса кг). Периферически не выше 12,5 % глюкозы. 1 г белка 4 ккал, 1 г глюкозы 3,4 ккал, 1 г жира 9 ккал; небелковых калорий 25–35 на 1 г белка.</p>
+  <p>GIR = концентрация % × скорость мл/ч ÷ (6 × масса кг). Периферически не выше 12,5 % глюкозы.</p>
+  <button type="button" className="tb" onClick={onEnergy}>Калорийность по ГВ и суткам жизни →</button>
   <h3>Электролиты и минералы, на кг в сутки</h3>
   <table className="rt"><thead><tr><th>Компонент</th><th>Первые 24–48 ч</th><th>После диуреза</th><th>Примечание</th></tr></thead><tbody>{electrolyteTargets.map(r=><tr key={r[0]}><td>{r[0]}</td><td>{r[1]}</td><td>{r[2]}</td><td style={{textAlign:'left',color:'var(--mute)'}}>{r[3]}</td></tr>)}</tbody></table>
   <h3>Контроль жиров</h3>

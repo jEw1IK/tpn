@@ -15,8 +15,8 @@ test('Рабочий лист разделяет инфузии, препара�
 });
 test('Инфузионная строка базы сохраняет видимые компоненты, кальций и заданную длительность',()=>{
  const p=example(),r=calculate(p),sheet=buildWorkingRows(p,r),base=sheet.infusion[0];
- assert.equal(base.volume,'92');assert.equal(base.rate,'3,8');
- // Рабочий лист: объёмы до 0,1 мл, как набирают шприцем; точные значения — в приложении.
+ assert.equal(base.volume,'92');assert.equal(base.rate,'≈3,833');
+ // Расчётные объёмы без принудительного округления под шаг шприца.
  assert.ok(base.instruction.startsWith('Глюкоза 10% 47,8 + глюкоза 20% 41,6 + электролиты 2,6 мл'),base.instruction);
  assert.ok(base.instruction.includes('Ca глюконат 10% 2,6 мл (2 мл/кг)'));
  assert.ok(base.instruction.includes('За 24 ч · глюкоза 13,1 г, 14,65% в растворе глюкозы, 14,24% в линии'),base.instruction);assert.ok(base.instruction.includes('GIR 7'));assert.ok(base.instruction.includes('гепарин 69 Ед'));
@@ -29,7 +29,7 @@ test('Для периодического препарата полный рас
  const row=buildWorkingRows(p,calculate(p)).medication[0];
  assert.equal(row.volume,'4');assert.equal(row.preparedVolume,'2');assert.equal(row.rate,'4');
  assert.ok(row.instruction.startsWith('48,75 мг на введение'));assert.ok(!row.instruction.includes('мг/кг'));
- for(const text of ['каждые 12 ч','препарат 0,49 мл + NaCl 0,9% 1,51 мл = 2 мл','в/в (за 30 мин)','08:00, 20:00'])assert.ok(row.instruction.includes(text),text);
+ for(const text of ['каждые 12 ч','0,4875 мл из 100 мг/мл + NaCl 0,9% до 2 мл','в/в (за 30 мин)','08:00, 20:00'])assert.ok(row.instruction.includes(text),text);
  assert.equal(row.instruction.split('\n').length,2);
  assert.equal(row.preparation,undefined);// состав раствора теперь прямо в строке назначения
  assert.deepEqual(row.timing,['08:00','20:00']);assert.equal(row.partial,false);
@@ -42,16 +42,16 @@ test('Все группы и непрерывные шприцы включен�
  const r=calculate(p);assert.equal(r.valid,true);const sheet=buildWorkingRows(p,r);const rows=[...sheet.medication,...sheet.infusion.filter(row=>row.medicineId)];
  assert.deepEqual(rows.map(row=>row.medicineId),p.medicines.map(m=>m.id));assert.equal(sheet.infusion.filter(row=>row.medicineId).length,6);
  assert.deepEqual(new Set(rows.map(row=>row.group)),new Set(['antibiotic','vasoactive','sedation']));
- const dopamine=rows.find(row=>row.id==='dopamine');assert.equal(dopamine.preparedVolume,'5');assert.equal(dopamine.volume,'1,2');assert.equal(dopamine.rate,'< 0,1');
+ const dopamine=rows.find(row=>row.id==='dopamine');assert.equal(dopamine.preparedVolume,'5');assert.equal(dopamine.volume,'1,2');assert.equal(dopamine.rate,'0,05');
  assert.ok(r.warnings.some(w=>w.includes('0,05 мл/ч — меньше минимальной скорости помпы 0,1 мл/ч')),r.warnings.join('\n'));
- assert.ok(dopamine.instruction.startsWith('7,8 мг (0,19 мл) + NaCl 0,9% 4,81 мл = 5 мл'),dopamine.instruction);assert.ok(!dopamine.instruction.includes('мкг/кг'));
+ assert.ok(dopamine.instruction.startsWith('7,8 мг в шприце'));assert.ok(dopamine.instruction.includes('0,195 мл из 40 мг/мл + NaCl 0,9% до 5 мл'),dopamine.instruction);assert.ok(!dopamine.instruction.includes('мкг/кг'));
  assert.ok(dopamine.instruction.includes('инфузия 24 ч'));
  assert.deepEqual(dopamine.timing,[]);
 });
 test('Длительность непрерывной инфузии отличается от времени расходования полного шприца',()=>{
  const p=example();p.medicines=[{...newMedicine('midazolam','duration-syringe'),dose:'0.01',pump:'0.05',volume:'5',stock:'5',hours:'24'}];
  const r=calculate(p);assert.equal(r.valid,true);const row=buildWorkingRows(p,r).infusion.find(x=>x.medicineId);
- assert.equal(row.rate,'< 0,1');assert.equal(row.volume,'1,2');assert.equal(row.preparedVolume,'5');
+ assert.equal(row.rate,'0,05');assert.equal(row.volume,'1,2');assert.equal(row.preparedVolume,'5');
  assert.ok(row.instruction.includes('инфузия 24 ч'));assert.ok(row.instruction.includes('шприц на 100 ч'));
  assert.ok(!row.instruction.includes('за 24 ч'));
  const draft=buildWorkingRows({...p,weight:''},calculate({...p,weight:''})).infusion.find(x=>x.medicineId);
@@ -74,16 +74,16 @@ test('Нагрузка отдельно сохраняет полный раст
  const main=rows.find(row=>row.id==='example-amp'),load=rows.find(row=>row.kind==='loading');
  assert.equal(main.volume,'4');assert.equal(load.volume,'1');assert.equal(load.preparedVolume,'3');assert.equal(load.rate,'6');
  assert.deepEqual(load.timing,['23:50']);assert.equal(load.partial,true);
- assert.ok(load.instruction.startsWith('6,5 мг на нагрузку'));assert.ok(!load.instruction.includes('мг/кг'));assert.ok(load.instruction.includes('NaCl 0,9% до 3 мл'));
- assert.ok(load.warning.includes('за сутки 1 мл (2,17 мг)'));assert.ok(load.instruction.includes(load.warning));
+ assert.ok(load.instruction.startsWith('6,5 мг на нагрузку'));assert.ok(!load.instruction.includes('мг/кг'));assert.ok(load.instruction.includes('Конечный объём 3 мл'));assert.ok(!load.instruction.includes('0,065 мл'));
+ assert.ok(load.warning.includes('за сутки 1 мл (≈2,166667 мг)'));assert.ok(load.instruction.includes(load.warning));
  assert.deepEqual(load.notes,['Источник схемы: '+source.trim()]);assert.ok(!load.instruction.includes(source.trim()));
 });
 test('Короткая рабочая строка сохраняет малый положительный объём рядом с большой нагрузкой',()=>{
  const p=example();p.medicines=[{...newMedicine('ampsul','tiny-maintenance'),dose:'0.0000000000000000001',interval:'24',minutes:'60',volume:'0.000000000000000001',stock:'1',
   loading:true,loadingDose:'0.1',loadingVolume:'1',loadingMinutes:'30',loadingSource:'Вымышленная проверка точности'}];
  const r=calculate(p);assert.equal(r.valid,true);const rows=buildWorkingRows(p,r).medication;
- assert.equal(rows[0].volume,'< 0,01');assert.equal(rows[1].volume,'1');
- assert.ok(rows[0].instruction.includes('< 0,01 мг на введение'));
+ assert.equal(rows[0].volume,'< 0,000001');assert.equal(rows[1].volume,'1');
+ assert.ok(rows[0].instruction.includes('< 0,000001 мг на введение'));
 });
 test('Неполные вычисления скрыты в рабочем виде, введённые параметры сохранены',()=>{
  const p=example();p.weight='';const sheet=buildWorkingRows(p,calculate(p));
@@ -107,7 +107,7 @@ test('Поддерживающие объёмы и смесь не превра�
 test('Рабочее назначение аминокислот печатает остаток после смеси, а не общую цель белка',()=>{
  const p=example();Object.assign(p,{aa:'4',enteralMode:'feeds',formulaId:'nutrilon-pre-0',feedingMl:'5',feedingCount:'8',gir:'3',lowGlucose:'0'});
  const r=calculate(p);assert.equal(r.valid,true);const row=buildWorkingRows(p,r).infusion.find(row=>row.kind==='amino');
- assert.equal(row.volume,'42');assert.equal(row.rate,'1,8');
+ assert.equal(row.volume,'42');assert.equal(row.rate,'1,75');
  assert.ok(row.instruction.includes('3,23 г/кг/сут → 4,2 г'),row.instruction);
  assert.ok(!row.instruction.includes('4 г/кг/сут'));
 });
@@ -133,9 +133,9 @@ test('Печать: рецепт основной линии, доза и стр
  assert.equal(base.recipe[0][1],'47,8 мл');assert.equal(base.recipe[3][1],'69 Ед');assert.ok(!base.detail.includes('гепарин'));
  assert.deepEqual(sheet.infusion[1].recipe,[['Аминокислоты 10%','46 мл']]);assert.deepEqual(sheet.infusion[2].recipe,[['Жировая эмульсия 20%','10 мл']]);
  const amp=sheet.medication[0];
- assert.equal(amp.dose,'48,75 мг');assert.equal(amp.brief,'0,49 мл + NaCl 0,9% до 2 мл · в/в (за 30 мин) · каждые 12 ч');assert.equal(amp.courseDay,1);
+ assert.equal(amp.dose,'48,75 мг');assert.equal(amp.brief,'0,4875 мл из 100 мг/мл + NaCl 0,9% до 2 мл · в/в (за 30 мин) · каждые 12 ч');assert.equal(amp.courseDay,1);
  assert.ok(!amp.brief.includes('08:00'));// время введения показывают стрелки в клетках часов
- const net=sheet.medication[1];assert.deepEqual(net.recipe,[['Доза','3,9 мг'],['Препарат 25 мг/мл','0,16 мл'],['NaCl 0,9%','1,84 мл'],['В шприце','2 мл']]);
+ const net=sheet.medication[1];assert.deepEqual(net.recipe,[['Доза','3,9 мг'],['Препарат 25 мг/мл','0,156 мл'],['NaCl 0,9%','до 2 мл']]);
  // раствор 10 % отсутствует: нулевой компонент в рецепт не попадает
  const q={...example(),lowGlucose:'10',highGlucose:'20'};const rows=buildWorkingRows(q,calculate(q));
  assert.ok(rows.infusion[0].recipe.every(([,v])=>v!=='0 мл'));
@@ -143,7 +143,7 @@ test('Печать: рецепт основной линии, доза и стр
 test('Печать: непрерывная инфузия и нагрузка в одну строку',()=>{
  const p=example();p.medicines.push({...newMedicine('dopamine','dopamine'),dose:'5',pump:'0.5',volume:'24',stock:'40'});
  const r=calculate(p);assert.equal(r.valid,true);const row=buildWorkingRows(p,r).infusion.find(x=>x.medicineId==='dopamine');
- assert.ok(/ мг\/сут$/.test(row.dose),row.dose);assert.ok(row.brief.includes('до 24 мл'));assert.ok(row.brief.includes('шприц на'));
+ assert.ok(/ мг в шприце$/.test(row.dose),row.dose);assert.ok(row.brief.includes('до 24 мл'));assert.ok(row.brief.includes('шприц на'));
 });
 
 test('Курс: сутки от даты начала, при интервале 48 ч день пропуска без объёма и с датой следующего введения',()=>{

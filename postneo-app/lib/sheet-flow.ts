@@ -1,4 +1,5 @@
 /** Как лист на новый день вырастает из карточки пациента и вчерашнего листа. Чистая логика без базы, чтобы её можно было проверить тестами. */
+import {energyVersion} from './nutrition-energy.ts';
 import {blank,numeric,type Inputs,type Medicine} from './tpn.ts';
 
 export type PatientCore={surname:string;historyNumber:string;birthDate:string;sex:string;gestationWeeks:number|null;gestationDays:number|null;birthWeight:number|null;admittedOn:string};
@@ -36,7 +37,7 @@ export function nextSheetInputs({patient,date,previous,weights}:{patient:Patient
  const life=daysBetween(patient.birthDate,date);const hospital=daysBetween(patient.admittedOn,date);
  const today=weightOn(weights,date,true);const yesterday=weightOn(weights,shiftDate(date,-1));
  const toStr=(n:number|null)=>n===null?'':String(n);
- return {...base,drugFluid:'included',manualDrugMl:'',
+ return {...base,energyVersion,drugFluid:'included',manualDrugMl:'',
   surname:patient.surname,historyNumber:patient.historyNumber,birthDate:patient.birthDate,sheetDate:date,sex:patient.sex,
   gestation:toStr(patient.gestationWeeks),gestationDays:toStr(patient.gestationDays??0),pcvMode:'auto',
   day:life===null?'':String(Math.max(1,life+1)),hospitalDay:hospital===null?'':String(Math.max(1,hospital+1)),

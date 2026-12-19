@@ -413,19 +413,18 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--ring);outline-offse
 .side{position:sticky;top:74px;max-height:calc(100dvh - 90px);overflow:auto;scrollbar-width:thin;border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:12px;background-image:linear-gradient(135deg,color-mix(in srgb,var(--edge) calc(var(--edge-a) * .5),transparent),transparent 45%)}
 .side>*{flex:none}
 .side .big{flex-wrap:wrap}
-.side .big .pct{white-space:nowrap}
+.side .big .per-kg{white-space:nowrap;font-size:17px;font-weight:600;color:var(--mute)}
+.fluid-split{font-size:13px;font-variant-numeric:tabular-nums}
 .side .h{color:var(--mute);letter-spacing:.1em;text-transform:uppercase;font-size:11px}
 .big{display:flex;align-items:baseline;gap:8px;font-weight:800;font-size:42px;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums;color:var(--fg)}
 .big small{font-weight:400;font-size:12px;color:var(--mute);letter-spacing:0}
-.big .pct{font-size:22px;color:var(--mute);font-weight:600}
-.big .pct.w{color:var(--warn)}
 .conc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 4px}
 .conc div{padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--acc) 7%,transparent);border:1px solid color-mix(in srgb,var(--acc) 22%,transparent);min-width:0}
 .conc dt{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
 .conc dd{margin:2px 0 0;font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--fg)}
 .conc dd small{font-size:14px;font-weight:600;color:var(--mute)}
 .conc dd.w{color:var(--warn)}
-.conc span{display:block;margin-top:3px;font-size:11px;color:var(--mute);line-height:1.3}
+.conc div>span{display:block;margin-top:3px;font-size:11px;color:var(--mute);line-height:1.3}
 .tab{width:100%;border-collapse:collapse;table-layout:fixed;color:inherit;font-variant-numeric:tabular-nums;font-size:12.5px}
 .tab td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:baseline}
 .tab td:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:0}
@@ -520,11 +519,13 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--ring);outline-offse
 .nurse-page .pat .name dd{font-size:12pt}
 .nurse-page .patline{margin:1.6mm 0 0;padding:1mm 1.8mm;border:.3mm solid var(--ink);font-size:7.6pt;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nurse-page .patline b{color:var(--ink);font-weight:700}
-.nurse-page .sum{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));border:.3mm solid var(--ink);border-top:0;border-right:0;background:var(--shade2);margin:0}
+.nurse-page .sum{display:grid;grid-template-columns:1.04fr .97fr 1.02fr .89fr 1.2fr .98fr .80fr 1.1fr;border:.3mm solid var(--ink);border-top:0;border-right:0;background:var(--shade2);margin:0}
 .nurse-page .sum>div{padding:.7mm 1.8mm;border-right:.3mm solid var(--ink);min-width:0}
 .nurse-page .sum dt{font-size:6.3pt;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nurse-page .sum dd{margin:.2mm 0 0;font-size:9.2pt;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nurse-page .sum dd small{font-weight:500;font-size:7pt;color:var(--mute)}
+.nurse-page .sum>div:nth-child(-n+3) dd{white-space:normal;line-height:1.15}
+.nurse-page .sum>div:nth-child(-n+3) dd small{white-space:nowrap}
 .nurse-page h2{margin:1.7mm 0 .7mm;font-size:8pt;font-weight:800;text-transform:uppercase;letter-spacing:.09em;display:flex;justify-content:space-between;align-items:baseline}
 .nurse-page h2 small{font-weight:500;letter-spacing:0;text-transform:none;font-size:6.8pt;color:var(--mute)}
 .nurse-page table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:inherit}
@@ -690,3 +691,58 @@ fieldset.form:disabled .cell,fieldset.form:disabled .f .w,fieldset.form:disabled
 .drug-estimate strong{color:var(--destructive)}
 .drug-note,.drug-estimate span{font-size:12px;line-height:1.45;color:var(--muted-foreground)}
 .drug-note{grid-column:1/-1}
+
+.ep-facts,.energy-guide{font-size:13px;font-variant-numeric:tabular-nums;line-height:1.45;min-width:0}
+.ep-facts,.energy-guide .eg-top,.energy-guide .eg-en{border-radius:14px;padding:13px 15px;background:var(--panel2)}
+.ep-caption{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px}
+.ep-facts .ep-caption button,.energy-guide summary,.energy-guide a{color:var(--acc);cursor:pointer;font-size:12px}
+.ep-facts .ep-caption button{background:none;border:0;padding:4px 0}
+.ep-facts table{border-collapse:collapse;width:100%;margin:5px 0;text-align:right}
+.ep-facts td,.ep-facts th{padding:5px 0;overflow-wrap:anywhere}
+.ep-facts th:first-child{text-align:left}
+.ep-facts th{font-weight:500}
+.ep-facts tbody tr,.ep-facts tfoot{border-top:1px solid var(--line)}
+.ep-facts thead,.ep-facts p{color:var(--mute);font-size:11.5px}
+.ep-facts tbody td,.ep-facts tfoot td{font-weight:650}
+.ep-facts p{margin:5px 0 0}
+.energy-guide{display:grid;gap:10px}
+.energy-guide .eg-top strong,.energy-guide .eg-en b{display:block;font-size:17px}
+.energy-guide .eg-top span,.energy-guide .eg-en span{display:block;color:var(--mute);font-size:12px;margin-top:3px}
+.energy-guide .eg-en.eligible{border-left:3px solid var(--acc)}
+.energy-guide details{border-top:1px solid var(--line);padding-top:10px}
+.energy-guide details p,.energy-guide details a{display:block;margin:8px 0}
+.energy-guide .rt td:last-child:nth-child(2){text-align:left}
+.energy-guide .rt th:first-child,.energy-guide .rt td:first-child{white-space:nowrap}
+.energy-guide .rt td,.energy-guide .rt th{padding:7px 5px}
+.nurse-page.back .patline{flex:none}
+.nurse-page.back .notes{min-height:0}
+.nurse-page.back:has(.feed tbody tr:nth-child(3)) h2.gap{margin-top:1.75mm}
+.nurse-page.back:has(.feed tbody tr:nth-child(3)) .feed td{height:5.8mm}
+.nurse-page.back:has(.feed tbody tr:nth-child(4)) .obs tr:not(.t) td{height:4.65mm}
+.nurse-page.back .feed td.v{font-size:8.2pt;overflow-wrap:anywhere}
+@media(max-width:500px){.drawer .dtabs button{font-size:12px;padding:0 7px}.drawer .db{padding-inline:13px}.ep-facts{padding:10px}.ep-facts td{font-size:12px}}
+.side .keys dd[data-testid=kcal-kg]{white-space:normal;line-height:1.25}
+.side .keys dd[data-testid=kcal-kg] small{font-size:11px;white-space:nowrap}
+.daily-energy{background:var(--panel2);border-radius:12px;padding:10px 12px;font-size:13px;font-variant-numeric:tabular-nums}
+.daily-energy summary{cursor:pointer;line-height:1.55}
+.daily-energy summary b{display:inline-block;white-space:nowrap;margin-left:4px}
+.daily-energy dl{margin:8px 0}
+.daily-energy dl div{display:flex;justify-content:space-between;align-items:baseline;gap:6px;border-top:1px solid var(--line);padding:4px 0}
+.daily-energy dl div:nth-child(-n+2){font-weight:650}
+.daily-energy dl div:nth-child(n+3){padding-left:10px;font-size:12px;color:var(--mute)}
+.daily-energy dd{margin:0;white-space:nowrap}
+.daily-energy p{font-size:11.5px;line-height:1.4;margin-top:4px;color:var(--mute)}
+.nurse-page .sum>div:last-child dd{white-space:normal;line-height:1.12}
+.nurse-page .sum>div:last-child dd small{font-size:6.5pt}
+.nurse-page .sum>div:last-child dd small span{white-space:nowrap}
+
+.med-math{display:block;margin-top:4px;line-height:1.45;overflow-wrap:anywhere}
+.route-choice{display:flex;align-items:end;gap:12px;padding:12px 0;font-size:13px}
+.route-choice label{display:grid;gap:5px;min-width:0}
+.route-choice select{border:1px solid var(--line);border-radius:8px;padding:7px;background:var(--field);color:var(--ink)}
+.route-choice button{padding:7px;color:var(--acc)}
+.nurse-page table.dense col.v,.nurse-page table.dense col.r{width:14mm}
+.nurse-page table.dense td.v,.nurse-page table.dense td.r{white-space:nowrap;letter-spacing:-.025em}
+.nurse-page table.dense td.sm{font-size:7.6pt}
+.nurse-page table.dense td.xs{font-size:6.3pt}
+.nurse-page tr.dense td.n b.quantity,.nurse-page tr.dense td.n b:nth-child(2){white-space:nowrap}

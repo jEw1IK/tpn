@@ -1,4 +1,5 @@
-import {formatNumber,formatConcentration} from './format.ts';
+import {preparationDisplay} from './medicine-display.ts';
+import {formatNumber,formatConcentration,medicineNumber,rateNumber} from './format.ts';
 import {formatDate,nextDate} from './patient-header.ts';
 import {calculateMedicine,clock,enteredMinutes,firstOffset,hoursLabel,numeric,scheduleDay,trophicThresholdMlPerKg,type Group,type Inputs,type Medicine,type MedResult,type Result} from './tpn.ts';
 import {feedingHours,routeShort} from './directory.ts';
@@ -57,11 +58,11 @@ function eventTime(offset:number|null,start:string,date:string):string{
 }
 
 function medicineDetails(m:Medicine,med:MedResult|undefined,ready:boolean,start:string,date:string):string[]{
- const show=(value:number|null|undefined,digits=2)=>formatNumber(ready?value:null,digits);
+ const show=(value:number|null|undefined)=>medicineNumber(ready?value:null);
  const periodic=m.mode==='intermittent';
  if(med?.kind==='blood'){
   return [
-   `${entered(m.dose)} мл/кг → ${show(med.volume,2)} мл; ${routeShort(m.route)||'путь не указан'}; скорость ${show(med.rate,1)} мл/ч.`,
+   `${entered(m.dose)} мл/кг → ${show(med.volume)} мл; ${routeShort(m.route)||'путь не указан'}; скорость ${rateNumber(ready?med.rate:null)} мл/ч.`,
    ready?`Начало: ${med.times.length?eventTime(med.times[0],start,date):'—'}. Объём трансфузии в суточную жидкость не входит.`:'Время введения не рассчитано.',
   ];
  }
@@ -70,7 +71,9 @@ function medicineDetails(m:Medicine,med:MedResult|undefined,ready:boolean,start:
   `${entered(m.dose)} ${m.unit} → ${show(periodic?med?.doseAmount:med?.amountMg)} ${periodic?unitLabel:'мг'} ${periodic?'на введение':'в шприце'}; ${routeShort(m.route)||'путь не указан'}; ${periodic?`каждые ${entered(m.interval)} ч${minutes!==null&&minutes>0?`, за ${hoursLabel(minutes)}`:''}`:`инфузия ${entered(m.hours)} ч`}.`,
   med&&!med.intravenous?`Путь вне вены: объём в жидкость суток не входит${m.volume.trim()?`; разведение ${entered(m.volume)} мл`:''}.`:`Раствор ${entered(m.volume)} мл${med?.concentration!=null&&ready?`, ${formatConcentration(med.concentration)}`:''}; ${m.diluent.trim()||'растворитель не задан'}.`,
  ];
- if(m.stock.trim()){
+ const display=ready&&med?preparationDisplay(m,med):null;
+ if(display?.small)details.push(`Исходная концентрация ${entered(m.stock)} мг/мл.`);
+ else if(m.stock.trim()&&med?.stockMl!=null){
   details.push(`Исходный ${entered(m.stock)} мг/мл: препарат ${show(med?.stockMl)} мл + растворитель ${show(med?.solventMl)} мл.`);
  }else details.push('Исходная концентрация не задана; разведение не рассчитано.');
  if(periodic){
@@ -80,7 +83,7 @@ function medicineDetails(m:Medicine,med:MedResult|undefined,ready:boolean,start:
    if(partial.length)details.push(`С ${partial.map(t=>eventTime(t,start,date)).join(' · ')} введение продолжается за границей суток; учтена только часть до их окончания.`);
   }else details.push(`Введения не рассчитаны; первое ${validTime(m.first)?m.first:'—'}; в сутки — мг.`);
  }else{
-  details.push(`Шприц на ${show(med?.syringeHours,2)} ч; на заданную длительность ${show(med?.syringeCount,0)} шпр.`);
+  details.push(`Шприц на ${show(med?.syringeHours)} ч; на заданную длительность ${show(med?.syringeCount)} шпр.`);
  }
  return details;
 }
@@ -91,19 +94,19 @@ export function buildNurseRows(p:Inputs,r:Result):NurseRow[]{
  const show=(value:number|null|undefined,digits=2)=>formatNumber(ready?value:null,digits);
  const make=(row:Omit<NurseRow,'marks'>):NurseRow=>({...row,marks:cells()});
  const rows:NurseRow[]=[
-  make({id:'base',kind:'base',label:'Основная линия: глюкоза + электролиты',volume:show(r.base),rate:show(r.baseRate,1),details:[
+  make({id:'base',kind:'base',label:'Основная линия: глюкоза + электролиты',volume:show(r.base),rate:rateNumber(ready?r.baseRate:null),details:[
    `${lowSolutionLabel(p)}: ${show(r.lowMl)} мл; глюкоза ${entered(p.highGlucose)}%: ${show(r.highMl)} мл.`,
    `Глюконат кальция 10 %: ${entered(p.calciumMlPerKg)} мл/кг/сут → ${show(r.caMl)} мл; по ${entered(p.calciumContent)} ммоль/мл это ${show(r.calciumMmol)} ммоль (${show(r.calciumMmolPerKg,2)} ммоль/кг).`,
    ...electrolyteLines(p,r,show),
    `Углеводная нагрузка ${show(r.girTotal)} мг/кг/мин общая: в/в ${show(r.girIv)}${r.enteralSubtracted.carbohydrateG?`, из смеси ${show(r.girEnteral)}`:''}. Глюкоза в/в за сутки: ${show(r.glucoseGrams)} г${r.enteralSubtracted.carbohydrateG?` (общая ${show(r.glucoseTotal)} г минус ${show(r.enteralSubtracted.carbohydrateG)} г из смеси)`:''}; концентрация ${show(r.glucosePercent)}% в растворе глюкозы, ${show(r.mainLinePercent)}% во всей линии.`,
    `Вводить за ${entered(p.baseHours)} ч; GIR за время введения ${show(r.actualGir)} мг/кг/мин. Гепарин ${entered(p.heparin)} Ед/мл → ${ready&&r.heparinUnits!==null?r.heparinUnits:'—'} Ед на линию с аминокислотами.`,
   ]}),
-  make({id:'amino',kind:'amino',label:ready&&r.aaMl===0?'Аминокислоты в/в · не требуются':`Аминокислоты ${entered(p.aaPercent)}%`,volume:show(r.aaMl),rate:ready&&r.aaMl===0?'—':show(r.aaRate,1),details:ready&&r.aaMl===0?[
+  make({id:'amino',kind:'amino',label:ready&&r.aaMl===0?'Аминокислоты в/в · не требуются':`Аминокислоты ${entered(p.aaPercent)}%`,volume:show(r.aaMl),rate:ready&&r.aaMl===0?'—':rateNumber(ready?r.aaRate:null),details:ready&&r.aaMl===0?[
    'Дополнительные аминокислоты в/в не требуются: общая цель белка покрыта другими источниками.',
   ]:[
    `${show(r.proteinPlan.requiredIvPerKg)} г/кг/сут → ${show(r.aaGrams)} г; вводить за ${entered(p.aaHours)} ч.${r.aaPauses?` Паузы на в/в антибиотики ${show(r.aaPauses,1)} ч: фактически за ${show(r.aaInfusionHours,1)} ч.`:''}`,
   ]}),
-  make({id:'fat',kind:'fat',label:`Жировая эмульсия ${entered(p.fatPercent)}%${r.vitalipidMl?' + Виталипид':''}`,volume:show(r.fatLineMl),rate:show(r.fatRate,1),details:[
+  make({id:'fat',kind:'fat',label:`Жировая эмульсия ${entered(p.fatPercent)}%${r.vitalipidMl?' + Виталипид':''}`,volume:show(r.fatLineMl),rate:rateNumber(ready?r.fatRate:null),details:[
    `${entered(p.fat)} г/кг/сут → ${show(r.fatGrams)} г${r.enteralSubtracted.fatG?` в/в (общая ${show(r.fatTotal)} г минус ${show(r.enteralSubtracted.fatG)} г из смеси)`:''}; ${show(r.fatMl)} мл эмульсии${r.vitalipidMl?` + Виталипид ${entered(p.vitalipid)} мл/кг → ${show(r.vitalipidMl)} мл`:''}; вводить за ${entered(p.fatHours)} ч.`,
   ]}),
  ];
@@ -125,24 +128,23 @@ export function buildNurseRows(p:Inputs,r:Result):NurseRow[]{
    ...(res?.daily?[`За сутки: белок ${show(res.daily.proteinG)} г; жиры ${show(res.daily.fatG)} г; углеводы ${show(res.daily.carbohydrateG)} г; энергия ${show(res.daily.energyKcal)} ккал.`]:[]),
   ],notes:res?.formula?[formulaNote(res.formula)]:undefined}),marks:feedingMarks(row.feeds,p.start)});
  }
- if(ready&&r.insulinMl!==null&&r.insulinMl>0)rows.push(make({id:'insulin',kind:'insulin',label:'Инсулин',volume:show(r.insulinMl),rate:'0,5',details:[`${entered(p.insulin)} Ед/кг/ч → ${show(r.insulinUnits)} Ед/сут в 12 мл воды для инъекций; 0,5 мл/ч.`]}));
+ if(ready&&r.insulinMl!==null&&r.insulinMl>0)rows.push(make({id:'insulin',kind:'insulin',label:'Инсулин',volume:show(r.insulinMl),rate:'0,5',details:[`${entered(p.insulin)} Ед/кг/ч → ${medicineNumber(ready?r.insulinUnits:null)} Ед/сут в 12 мл воды для инъекций; 0,5 мл/ч.`]}));
  for(const m of p.medicines){
   const med=r.medicines.find(result=>result.id===m.id);
   const medicationReady=ready&&med?.valid===true;
   // Read maintenance directly: subtracting a large load from the rounded total can erase a small positive volume.
-  const maintenance=medicationReady?calculateMedicine({...m,loading:false},r.kg??NaN,p.start,p.sheetDate):undefined;
-  const maintenanceVolume=maintenance?.valid?maintenance.volume:null;
+  const maintenance=medicationReady?calculateMedicine({...m,loading:false},r.kgToday??NaN,p.start,p.sheetDate):undefined;
   rows.push(make({id:m.id,kind:'medicine',label:med?.name||m.drug,medicineId:m.id,group:m.group,
-   details:medicineDetails(m,med,medicationReady,p.start,p.sheetDate),volume:formatNumber(medicationReady?(med?.kind==='blood'?med.volume:maintenance?.valid?maintenance.fluidVolume:null):null,2),rate:formatNumber(medicationReady?med?.rate:null,1)}));
+   details:medicineDetails(m,med,medicationReady,p.start,p.sheetDate),volume:medicineNumber(medicationReady?(med?.kind==='blood'?med.volume:maintenance?.valid?maintenance.fluidVolume:null):null),rate:rateNumber(medicationReady?med?.rate:null)}));
   if(m.loading){
-   const loadShow=(value:number|null|undefined,digits=2)=>formatNumber(medicationReady?value:null,digits);
+   const loadShow=(value:number|null|undefined)=>medicineNumber(medicationReady?value:null);
    const source=m.loadingSource.trim();
    rows.push(make({id:m.id+'-loading',kind:'loading',label:(med?.name||m.drug)+' · нагрузка',medicineId:m.id,group:m.group,
-    volume:loadShow(med?.loadingDeliveredVolume,3),rate:loadShow(med?.loadingRate,1),details:[
+    volume:loadShow(med?.loadingDeliveredVolume),rate:rateNumber(medicationReady?med?.loadingRate:null),details:[
      `${entered(m.loadingDose)} ${m.unit.startsWith('мкг')?'мкг/кг':'мг/кг'} → ${loadShow(med?.loadingMg)} мг; ${m.route.trim()||'путь не указан'}.`,
      `Полный объём нагрузки ${entered(m.loadingVolume)} мл; вводить за ${hoursLabel(enteredMinutes(m.loadingHours,m.loadingMinutes))}. Начало: ${eventTime(firstOffset(m.loadingFirst,p.start),p.start,p.sheetDate)}.`,
      `Растворитель: ${m.diluent.trim()||'не задан'}; исходная концентрация ${m.stock.trim()?entered(m.stock)+' мг/мл':'не задана'}.`,
-     `В эти сутки поступает ${loadShow(med?.loadingDeliveredMg)} мг и ${loadShow(med?.loadingDeliveredVolume,3)} мл. Остаток после конца суток не включён в эту строку.`,
+     `В эти сутки поступает ${loadShow(med?.loadingDeliveredMg)} мг и ${loadShow(med?.loadingDeliveredVolume)} мл. Остаток после конца суток не включён в эту строку.`,
      source?'Источник схемы — в примечании к нагрузке.':'Источник схемы не задан.',
     ],notes:source?[`Источник схемы: ${source}`]:undefined}));
   }

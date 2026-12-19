@@ -6,6 +6,7 @@ import Link from 'next/link';
 import {ArrowLeft,CheckCircle2,Unlock} from 'lucide-react';
 import {Calculator,defaultUi,type Ui} from '@/components/calc/calculator';
 import {api,ruDate} from '@/lib/base';
+import {energyDraft,energyVersion} from '@/lib/nutrition-energy';
 import type {Inputs} from '@/lib/tpn';
 import {nextSheetInputs,weightFromSheet,type WeightPoint} from '@/lib/sheet-flow';
 import {patientCore,previousSheet,type Patient,type PatientRowWire,type SheetWire,type WeightWire} from '@/lib/kart-view';
@@ -33,7 +34,8 @@ export function SheetEditor({patientId,date,role}:{patientId:number;date:string;
     if(!v.key)throw new Error('Ключ отделения закрыт');
     // новый лист: шапка из карточки, остальное из предыдущего листа и взвешиваний; черновик сразу сохраняется
     const prev=previousSheet(sheets,date);
-    const inputs=nextSheetInputs({patient:patientCore(patient),date,previous:prev?.data.inputs??null,weights});
+    const copied=nextSheetInputs({patient:patientCore(patient),date,previous:prev?.data.inputs??null,weights});
+    const inputs=energyDraft(copied,copied.lipidProduct??prev?.data.ui?.fatName??defaultUi.fatName);
     const data={inputs,ui:prev?.data.ui??{}};
     const res=await api<{sheet:{status:'draft'|'signed';valid:number;updated_at:string;version:number}}>('/api/patients/'+patientId+'/sheets/'+date,{method:'PUT',json:{enc:await sealSheet(v.key,data),valid:summarize(inputs).valid}});
     sheet={id:0,date,status:res.sheet.status,valid:!!res.sheet.valid,version:res.sheet.version,signedAt:null,updatedAt:res.sheet.updated_at,encrypted:true,data};
@@ -47,7 +49,7 @@ export function SheetEditor({patientId,date,role}:{patientId:number;date:string;
    if(!v.key)throw new Error('Ключ отделения закрыт');
    const p=d.patient;
    // шапка листа принадлежит карточке: фамилия, номер и дата рождения из листа не правятся
-   const fixed:Inputs={...data.p,drugFluid:'included',surname:p.surname,historyNumber:p.historyNumber,birthDate:p.birthDate,sheetDate:date,sex:p.sex};
+   const fixed:Inputs={...energyDraft(data.p,data.ui.fatName),drugFluid:'included',surname:p.surname,historyNumber:p.historyNumber,birthDate:p.birthDate,sheetDate:date,sex:p.sex};
    const w=weightFromSheet(fixed);
    await api('/api/patients/'+patientId+'/sheets/'+date,{method:'PUT',json:{enc:await sealSheet(v.key,{inputs:fixed,ui:data.ui}),valid:summarize(fixed).valid,weight:w?{date:w.date,enc:await sealWeight(v.key,w.grams)}:undefined}});
    stored.current={inputs:fixed,ui:data.ui};
@@ -69,8 +71,9 @@ export function SheetEditor({patientId,date,role}:{patientId:number;date:string;
     const inputs={...stored.current.inputs,manualDrugMl:stored.current.inputs.manualDrugMl??''};
     if(!summarize(inputs).valid)throw new Error('Проверьте поля листа и объём в/в препаратов перед подписью.');
    }
-   if(action==='sign'&&stored.current&&(stored.current.inputs.drugFluid==='extra'||stored.current.inputs.manualDrugMl===undefined)){
-    latest.current={p:{...stored.current.inputs,manualDrugMl:stored.current.inputs.manualDrugMl??''},ui:{...defaultUi,...(stored.current.ui as Partial<Ui>)}};
+   if(action==='sign'&&stored.current&&(stored.current.inputs.drugFluid==='extra'||stored.current.inputs.manualDrugMl===undefined||stored.current.inputs.energyVersion!==energyVersion||!stored.current.inputs.lipidProduct)){
+    const ui={...defaultUi,...(stored.current.ui as Partial<Ui>),fatName:stored.current.inputs.lipidProduct??stored.current.ui?.fatName??defaultUi.fatName};
+    latest.current={p:{...energyDraft(stored.current.inputs,ui.fatName),manualDrugMl:stored.current.inputs.manualDrugMl??''},ui};
     await flush();
    }
    await api('/api/patients/'+patientId+'/sheets/'+date,{method:'POST',json:{action}});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculate,example,newMedicine,pumpRate} from '../lib/tpn.ts';
+import {calculate,example,newMedicine} from '../lib/tpn.ts';
 import {feedingMarks,buildNurseHours,buildNurseRows,chunkNurseRows,estimateNurseRowLines} from '../lib/nurse-sheet.ts';
 
 const number=value=>Number(value.replaceAll('\u00a0','').replaceAll('\u202f','').replace(',','.'));
@@ -42,7 +42,7 @@ test('Неполный расчёт скрывает вычисленные зн
 });
 test('Компоненты базы имеют одну строку объёма и сохраняют полный состав',()=>{
  const p=example(),r=calculate(p),rows=buildNurseRows(p,r);
- const base=rows.find(row=>row.kind==='base');near(number(base.volume),r.base);near(number(base.rate),pumpRate(r.baseRate));
+ const base=rows.find(row=>row.kind==='base');near(number(base.volume),r.base);assert.equal(base.rate,'≈3,833');near(number(base.rate.slice(1)),r.baseRate);
  assert.ok(base.details.some(line=>line.includes('Глюкоза 10%')&&line.includes('глюкоза 20%')));
  assert.ok(base.details.some(line=>line.includes('Глюконат кальция 10 %')&&line.includes('ммоль/мл')));
  assert.ok(base.details.some(line=>line.includes('в растворе глюкозы')&&line.includes('во всей линии')));
@@ -70,8 +70,8 @@ test('Часть нагрузки выведена отдельно от пол�
  assert.equal(main.volume,'4');assert.equal(load.volume,'1');assert.equal(load.rate,'6');
  near(number(main.volume)+number(load.volume),r.medicines[0].volume);
  assert.ok(load.details.some(line=>line.includes('Полный объём нагрузки 3 мл')&&line.includes('23:50')));
- assert.ok(load.details.some(line=>line.includes('2,17 мг и 1 мл')));
- assert.ok(main.details.some(line=>line.includes('0,49 мл + растворитель 1,51 мл')));
+ assert.ok(load.details.some(line=>line.includes('≈2,166667 мг и 1 мл')));
+ assert.ok(main.details.some(line=>line.includes('0,4875 мл + растворитель 1,5125 мл')));
  assert.ok(main.details.some(line=>line.includes('Исходный 100 мг/мл')));
  assert.ok(load.details.some(line=>line.includes('исходная концентрация 100 мг/мл')));
 });
@@ -82,7 +82,7 @@ test('Большая нагрузка не стирает положительн
  // This deliberately demonstrates why subtracting the load from the rounded aggregate loses the maintenance volume.
  assert.equal(r.medicines[0].volume,1);
  const rows=buildNurseRows(p,r);
- assert.equal(rows.find(row=>row.kind==='medicine').volume,'< 0,01');
+ assert.equal(rows.find(row=>row.kind==='medicine').volume,'< 0,000001');
  assert.equal(rows.find(row=>row.kind==='loading').volume,'1');
 });
 test('Длинный источник и любые примечания сохраняются целиком при разбиении страниц',()=>{
@@ -120,7 +120,7 @@ test('Сестринский лист сохраняет назначенную 
 test('Подробная строка аминокислот использует рассчитанную в/в дозу после энтерального белка',()=>{
  const p=example();Object.assign(p,{aa:'4',enteralMode:'feeds',formulaId:'nutrilon-pre-0',feedingMl:'5',feedingCount:'8',gir:'3',lowGlucose:'0'});
  const r=calculate(p);assert.equal(r.valid,true);const row=buildNurseRows(p,r).find(row=>row.kind==='amino');
- assert.equal(row.volume,'42');assert.equal(row.rate,'1,8');
+ assert.equal(row.volume,'42');assert.equal(row.rate,'1,75');
  assert.deepEqual(row.details,['3,23 г/кг/сут → 4,2 г; вводить за 24 ч.']);assert.deepEqual(row.marks,Array(24).fill(''));
 });
 test('При покрытой или превышенной цели подробный лист явно сообщает, что аминокислоты в/в не требуются',()=>{

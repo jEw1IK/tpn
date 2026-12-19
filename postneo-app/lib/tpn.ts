@@ -1,3 +1,4 @@
+import {nutritionEnergy,type energyVersion} from './nutrition-energy.ts';
 import {isOralRoute,needsDuration,takesDilution,bolusUnits,doseUnits,drugs as directoryDrugs,isIntravenousRoute,routeMinutes,type Drug,type DrugKind,type Group} from './directory.ts';
 export type {Group,Drug} from './directory.ts';
 export type Medicine = {
@@ -23,6 +24,8 @@ export type Inputs = {weight:string; day:string; gestation:string; fluid:string;
  drugFluid:'included'|'extra';
  // Undefined only on legacy sheets. Empty requires entry when IV drugs are planned.
  manualDrugMl?:string;
+ /** Signed sheets without a version retain their original energy calculation. */
+ energyVersion?:typeof energyVersion; lipidProduct?:string;
  enteralMode:'perKg'|'daily'|'feeds'|'feeds8'; formulaId:string; enteralVolume:string; feedingMl:string; feedingCount:string;
  feeds:string[]; feedingRoute:string; extraFeeds:EnteralRow[];
  other:string; flush:string; enteralExtraFluid?:string;
@@ -572,7 +575,7 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
  let aaRate=aaMl===0?0:aaMl!==null&&aaInfusionHours!==null&&aaInfusionHours>0?aaMl/aaInfusionHours:null;
  if(aaRate!==null&&(!Number.isFinite(aaRate)||(aaMl!==null&&aaMl>0&&aaRate===0))){error('aaHours',aaRate===0?'Положительная скорость аминокислот теряется до нуля: проверьте слишком малые значения':'Скорость аминокислот превышает числовой диапазон');aaRate=null;}
  const fatRate=fatLineMl!==null&&fh!==null?fatLineMl/fh:null;
- // The sheet prints rates to the pump step; flag a line or syringe that this rounding moves by 5 % or more.
+ // The sheet shows calculated rates. For a pump with a 0.1 mL/h step, flag a line or syringe that this rounding moves by 5 % or more.
  const pumpCheck=(name:string,rate:number|null,ml:number|null,hours:number|null)=>{
   if(rate===null||!Number.isFinite(rate)||rate<=0)return;
   if(rate<pumpMinMlPerHour){warnings.push(`${name}: ${ru(rate,3)} мл/ч — меньше минимальной скорости помпы 0,1 мл/ч. Увеличьте объём раствора или сократите время введения.`);return;}
@@ -612,14 +615,16 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
  const sodium={diluentMmol:diluentNaMmol,lineMmol:lineNaMmol,totalMmol:sodiumTotal,perKg:sodiumTotal!==null&&kg?sodiumTotal/kg:null,diluentPerKg:diluentNaMmol!==null&&kg?diluentNaMmol/kg:null};
  const allFluid=ivTotal!==null&&enteralMl!==null&&enteralExtraFluid!==null?ivTotal+enteralMl+enteralExtraFluid:null;
  const receivedPerKg=allFluid!==null&&kgToday!==null&&kgToday>0?allFluid/kgToday:null;
- // Energy by КР 2015 раздел 12 (as in mytpn): glucose 4 kcal/g, fat 9 kcal/g, amino acids not counted, enteral only when counted.
+ // Legacy for previously signed sheets and regression comparisons only. Energy by КР 2015 раздел 12 (as in mytpn): glucose 4 kcal/g, fat 9 kcal/g, amino acids not counted, enteral only when counted.
  const krGlucoseKcal=glucoseGrams===null?null:4*glucoseGrams,krFatKcal=fatGrams===null?null:9*fatGrams;
  const krParenteral=krGlucoseKcal!==null&&krFatKcal!==null?krGlucoseKcal+krFatKcal:null;
  const krEnteral=counted?.energyKcal??null;
  const krTotal=krParenteral!==null&&krEnteral!==null?krParenteral+krEnteral:null;
  const kr={glucoseKcal:krGlucoseKcal,fatKcal:krFatKcal,parenteralKcal:krParenteral,enteralKcal:krEnteral,totalKcal:krTotal,perKg:krTotal!==null&&kg!==null&&kg>0?krTotal/kg:null};
+ const energy=nutritionEnergy(p,{signed,prior:kr,kg,aaGrams,glucoseGrams,fatMl,fatPercent:fp,
+  carrierMl,dipeptivenMl:electrolytes.dipeptivenMl,enteral:enteralNutrition.daily?.energyKcal??null});
  for(const [field,value] of [['fluid',total],['enteral',enteralMl],['aa',aaGrams],['aa',aaMl],['aaHours',aaRate],['fat',fatGrams],['fat',fatMl],['fatHours',fatRate],['gir',glucoseGrams],['calciumMlPerKg',caMl],['calciumContent',calciumMmol],['kcl',electrolytes.kclMl],['nacl10',electrolytes.nacl10Ml],['nacl09',electrolytes.nacl09Ml],['magnesium',electrolytes.mgMl],['soluvit',electrolytes.soluvitMl],['vitalipid',vitalipidMl],['dipeptiven',electrolytes.dipeptivenMl],['fluid',lineMl],['lowGlucose',lowMl],['highGlucose',highMl],['baseHours',baseRate],['gir',glucosePercent],['baseHours',actualGir],['heparin',heparinUnits],['insulin',insulinUnits],['fluid',ivTotal],['weightToday',receivedPerKg]] as [string,number|null][]){if(value!==null&&!Number.isFinite(value))error(field,'Расчёт превышает числовой диапазон');}
- return {valid:errors.length===0,errors,issues,warnings,kg,kgToday,dynamics,day,total,enteralMl,enteralCountedMl,enteralTrophicMl,enteralSubtracted,enteralNutrition,proteinPlan,aaGrams,aaMl,aaRate,aaPauses,aaInfusionHours,fatTotal,fatGrams,fatMl,vitalipidMl,fatLineMl,fatRate,glucoseTotal,glucoseGrams,calciumMmol,calciumMmolPerKg,caMl,electrolytes,carrierName,carrierMl,base:lineMl,overshootMl:overshoot,fluidPlan,volumeWarning,baseRate,glucosePercent,mainLinePercent,actualGir,girTotal,girEnteral,girIv,mixVolume,lowMl,highMl,lowPercent:low,estimatedDrugMl,drugDifference,drugMl,drugsOnTop,insulinUnits,insulinMl,heparinUnits,ivTotal,enteralExtraFluid,allFluid,receivedPerKg,kr,medicines,other,flush,sodium};
+ return {valid:errors.length===0,errors,issues,warnings,kg,kgToday,dynamics,day,total,enteralMl,enteralCountedMl,enteralTrophicMl,enteralSubtracted,enteralNutrition,proteinPlan,aaGrams,aaMl,aaRate,aaPauses,aaInfusionHours,fatTotal,fatGrams,fatMl,vitalipidMl,fatLineMl,fatRate,glucoseTotal,glucoseGrams,calciumMmol,calciumMmolPerKg,caMl,electrolytes,carrierName,carrierMl,base:lineMl,overshootMl:overshoot,fluidPlan,volumeWarning,baseRate,glucosePercent,mainLinePercent,actualGir,girTotal,girEnteral,girIv,mixVolume,lowMl,highMl,lowPercent:low,estimatedDrugMl,drugDifference,drugMl,drugsOnTop,insulinUnits,insulinMl,heparinUnits,ivTotal,enteralExtraFluid,allFluid,receivedPerKg,kr,energy,medicines,other,flush,sodium};
 }
 export type Result=ReturnType<typeof calculate>;
 /** Actual volume above the entered target, after base recalculation. */

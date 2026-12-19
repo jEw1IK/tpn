@@ -4,7 +4,9 @@ import {useEffect,useRef,useState} from 'react';
 import {Search,X} from 'lucide-react';
 import {bloodRoutes,diluents,doseUnits,drugDirectorySource,groupNames,routeShort,routes,type Drug,type Group,isOralRoute,needsDuration,takesDilution} from '@/lib/directory';
 import {clock,drugs,newMedicine,scheduleDay,type Inputs,type MedResult,type Medicine,type Result} from '@/lib/tpn';
-import {formatNumber as f,formatConcentration} from '@/lib/format';
+import {caffeineBenzoate} from '@/lib/medicine-display';
+import {MedicineMath} from './medicine-math';
+import {formatNumber as f,formatConcentration,medicineNumber,rateNumber} from '@/lib/format';
 import {Pick,dot,ru} from './fields';
 
 /** Вкладки групп: антибиотики вместе с противогрибковыми и противовирусными, кардиотоники отдельно. */
@@ -31,6 +33,7 @@ export function prepareMedicine(d:Drug,id:string,start:string):Medicine{
  m.first=at;m.loadingFirst=at;
  if(d.kind==='intermittent'){const h=hintDose(d);if(h){m.dose=h.dose;m.interval=h.interval;if(h.loading){m.loading=true;m.loadingDose=h.loading;m.loadingVolume='2';m.loadingHours='0.5';m.loadingSource='подсказка справочника';}}if(!d.oralOnly){m.volume='2';m.infusionHours='0.5';}}
  else if(d.kind==='blood')m.route='в/в (за 3 часа)';
+ if(d.id===caffeineBenzoate){m.route='';m.volume='';m.infusionHours='';}
  return m;
 }
 
@@ -48,12 +51,18 @@ export function DrugsBlock({p,r,update,notice}:{p:Inputs;r:Result;update:(patch:
  useEffect(()=>{if(tab)search.current?.focus();},[tab]);
  useEffect(()=>{const onDoc=(e:MouseEvent)=>{if(!box.current?.contains(e.target as Node))setOpen(false);};document.addEventListener('click',onDoc);return()=>document.removeEventListener('click',onDoc);},[]);
  useEffect(()=>{if(!modal)return;const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape')setModal(false);};window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);},[modal]);
- const add=(id:string)=>{
+ const [routeChoice,setRouteChoice]=useState(false);
+ const add=(id:string,route?:string)=>{
   const d=drugs.find(x=>x.id===id);if(!d)return;
   const exists=p.medicines.find(m=>m.drug===id);
   if(exists){notice(d.name+' уже в листе');document.getElementById('drug-'+exists.id)?.scrollIntoView({block:'center',behavior:'smooth'});return;}
+  if(d.id===caffeineBenzoate&&!route){
+   setModal(false);setOpen(false);setRouteChoice(true);return;
+  }
+  setRouteChoice(false);
   const mid='m'+Date.now().toString(36)+(++seq.current);
-  update({medicines:[...p.medicines,prepareMedicine(d,mid,p.start)]});
+  const item=prepareMedicine(d,mid,p.start);if(route)item.route=route;
+  update({medicines:[...p.medicines,item]});
   setQuery('');setActive(0);setOpen(false);setModal(false);notice('В листе: '+d.name);
   setTimeout(()=>{const first=document.querySelector<HTMLInputElement>('#drug-'+mid+' input');first?.focus();first?.select();},50);
  };
@@ -68,7 +77,7 @@ export function DrugsBlock({p,r,update,notice}:{p:Inputs;r:Result;update:(patch:
  const filtered=groupDrugs.filter(d=>!filter.trim()||d.name.toLowerCase().includes(drugQuery(filter))).slice().sort((a,b)=>a.name.localeCompare(b.name,'ru'));
  let letter='';
  return <div className="drugs" id="drugs">
-  <div className="dtabs" role="tablist">{TABS.map(([id,name,groups])=>{const n=p.medicines.filter(m=>groups.includes(m.group)).length;return <button key={id} type="button" role="tab" aria-pressed={id===tab} onClick={()=>{setTab(tab===id?'':id);setQuery('');setActive(0);}}>{name}{n>0&&<em>{n}</em>}</button>;})}</div>
+  <div className="dtabs" role="tablist">{TABS.map(([id,name,groups])=>{const n=p.medicines.filter(m=>groups.includes(m.group)).length;return <button key={id} type="button" role="tab" aria-pressed={id===tab} onClick={()=>{setRouteChoice(false);setTab(tab===id?'':id);setQuery('');setActive(0);}}>{name}{n>0&&<em>{n}</em>}</button>;})}</div>
   {current?<div className="dsearch" ref={box}>
    <label className="sr" htmlFor="drug-search">Поиск препарата</label>
    <div className="w"><Search size={16} aria-hidden="true"/><input id="drug-search" ref={search} value={query} placeholder={current[3]} autoComplete="off" onChange={e=>{setQuery(e.target.value);setActive(0);setOpen(true);}} onFocus={()=>setOpen(true)} onKeyDown={onKey} role="combobox" aria-expanded={open&&!!q} aria-controls="drug-listbox" aria-autocomplete="list"/><kbd>↵ добавить</kbd></div>
@@ -76,6 +85,15 @@ export function DrugsBlock({p,r,update,notice}:{p:Inputs;r:Result;update:(patch:
    <div className={'dd'+(open&&q?' open':'')} id="drug-listbox" role="listbox">{matches.length?matches.map((d,i)=>{const added=p.medicines.some(m=>m.drug===d.id);return <button key={d.id} type="button" role="option" aria-selected={i===active} className={i===active?'active':undefined} onMouseDown={e=>e.preventDefault()} onClick={()=>add(d.id)}><b>{d.name}</b><span>{shortHint(d)}</span>{added&&<em>уже в листе</em>}</button>;})
     :q?<div className="none">Не нашёл «{query.trim()}» в этой группе.<button type="button" onClick={()=>{setFilter('');setModal(true);}}>Открыть весь список</button></div>:null}</div>
   </div>:<p className="empty">Выберите группу — откроется поиск по ней.</p>}
+  {routeChoice&&<div className="route-choice">
+   <label>Кофеин-бензоат натрия 20 % · путь введения
+    <select value="" onChange={e=>{if(e.target.value)add(caffeineBenzoate,e.target.value)}}>
+     <option value="" disabled>Выбрать</option>
+     {routes.map(x=><option key={x} value={x}>{x}</option>)}
+    </select>
+   </label>
+   <button type="button" onClick={()=>setRouteChoice(false)}>Отмена</button>
+  </div>}
   <div className="cards">{p.medicines.length?p.medicines.map(m=><DrugCard key={m.id} m={m} res={r.medicines.find(x=>x.id===m.id)} start={p.start} set={patch=>setMed(m.id,patch)} remove={()=>remove(m.id)}/>):<p className="empty">В листе пока ничего нет.</p>}</div>
   {modal&&current&&<div className="modal open" role="dialog" aria-modal="true" aria-labelledby="drug-modal-title" onClick={e=>{if(e.target===e.currentTarget)setModal(false);}}>
    <div className="box glass"><div className="mh"><h2 id="drug-modal-title">{current[1]} · {groupDrugs.length}</h2><input autoFocus value={filter} placeholder="сузить список…" aria-label="Фильтр списка" onChange={e=>setFilter(e.target.value)}/><button type="button" className="x" onClick={()=>setModal(false)} aria-label="Закрыть"><X size={18}/></button></div>
@@ -107,10 +125,10 @@ function DrugCard({m,res,start,set,remove}:{m:Medicine;res:MedResult|undefined;s
  const course=res?.courseDay?<> · сутки {res.courseDay}{res.skipToday&&res.nextDoseDate?<>, <b>сегодня пропуск</b>, следующее введение {ruDay(res.nextDoseDate)}</>:res.nextDoseDate?<>, следующее {ruDay(res.nextDoseDate)}</>:null}</>:null;
  const setLoading=(v:string)=>set({loadingDose:v,loading:v.trim()!=='',loadingVolume:m.loadingVolume||m.volume||'2',loadingHours:m.loadingHours||'',loadingSource:m.loadingSource||'схема отделения',loadingFirst:m.loadingFirst||m.first});
  const out=!res?'':!res.valid?<span className="w">{res.errors.join(' · ')}</span>
-  :blood?<><b>{f(res.volume,1)} мл</b> · {f(res.rate,1)} мл/ч · {times} · вне баланса</>
-  :continuous?<><b>{f(res.amountMg,2)} мг</b> в шприце · {formatConcentration(res.concentration)} · <b>{f(res.rate,1)} мл/ч</b> · {f(res.fluidVolume,1)} мл/сут{res.stockMl!==null&&<> · препарат {f(res.stockMl,2)} мл + растворитель {f(res.solventMl,2)} мл</>}</>
-  :!res.intravenous?<><b>{f(res.doseAmount,2)} {res.doseLabel}</b> на введение · {times} · {routeShort(m.route)}, {res.volume!==null&&m.volume.trim()?<>{m.diluent.trim()||'растворитель'} до {ru(m.volume)} мл</>:'без разведения'}, вне баланса{course}{res.loadingMg?<> · нагрузка {f(res.loadingMg,2)} мг в {m.loadingFirst||'—'}</>:null}</>
-  :<><b>{f(res.doseAmount,2)} {res.doseLabel}</b> на введение · {formatConcentration(res.concentration)} · {res.rate!==null&&<><b>{f(res.rate,1)} мл/ч</b> · </>}{f(res.fluidVolume,1)} мл/сут · {res.skipToday?'сегодня не вводится':times}{course}{res.loadingMg?<> · нагрузка <b>{f(res.loadingMg,2)} мг</b> в {m.loadingFirst||'—'}{res.loadingVolume?<>, до {ru(m.loadingVolume)} мл{m.loadingHours.trim()?<> за {ru(m.loadingHours)} ч</>:null}</>:null}</>:null}</>;
+  :blood?<><b>{medicineNumber(res.volume)} мл</b> · {rateNumber(res.rate)} мл/ч · {times} · вне баланса</>
+  :continuous?<><b>{medicineNumber(res.amountMg)} мг</b> в шприце · {formatConcentration(res.concentration)} · <b>{rateNumber(res.rate)} мл/ч</b> · {medicineNumber(res.fluidVolume)} мл/сут</>
+  :!res.intravenous?<><b>{medicineNumber(res.doseAmount)} {res.doseLabel}</b> на введение · {times} · {routeShort(m.route)}, {res.volume!==null&&m.volume.trim()?<>{m.diluent.trim()||'растворитель'} до {ru(m.volume)} мл</>:'без разведения'}, вне баланса{course}{res.loadingMg?<> · нагрузка {medicineNumber(res.loadingMg)} мг в {m.loadingFirst||'—'}</>:null}</>
+  :<><b>{medicineNumber(res.doseAmount)} {res.doseLabel}</b> на введение · {formatConcentration(res.concentration)} · {res.rate!==null&&<><b>{rateNumber(res.rate)} мл/ч</b> · </>}{medicineNumber(res.fluidVolume)} мл/сут · {res.skipToday?'сегодня не вводится':times}{course}{res.loadingMg?<> · нагрузка <b>{medicineNumber(res.loadingMg)} мг</b> в {m.loadingFirst||'—'}{res.loadingVolume?<>, до {ru(m.loadingVolume)} мл{m.loadingHours.trim()?<> за {ru(m.loadingHours)} ч</>:null}</>:null}</>:null}</>;
  return <article className={'drug'+(res&&!res.valid?' bad':'')} id={'drug-'+m.id}>
   <div className="drug-h"><b>{d?d.name:m.drug}</b><span>{d?groupNames[d.group]:''} · {routeShort(m.route)||'путь не указан'}</span>{m.group==='sedation'&&<button type="button" className="mode" onClick={()=>set({mode:continuous?'intermittent':'continuous',dose:'',unit:continuous?(m.drug==='fentanyl'?'мкг/кг':'мг/кг'):(d?.unit??m.unit),pump:continuous?'':'0.5',volume:continuous?'2':'12',interval:'',infusionHours:continuous?'0.5':''})}>{continuous?'→ периодически':'→ непрерывно'}</button>}<button type="button" className="del" onClick={remove}>отменить</button></div>
   <div className="cells">
@@ -135,6 +153,6 @@ function DrugCard({m,res,start,set,remove}:{m:Medicine;res:MedResult|undefined;s
    {m.loading&&<><Cell m={m} k="loadingVolume" label="нагрузка до" unit="мл" bad={bad('loadingVolume')} set={set}/><Cell m={m} k="loadingHours" label="нагрузка за" unit="ч" bad={bad('loadingHours')||bad('loadingMinutes')} set={set}/><Cell m={m} k="loadingFirst" label="нагрузка в" type="time" bad={bad('loadingFirst')} set={set}/><label className={'cell wide'+(bad('loadingSource')?' bad':'')}><span>источник схемы</span><input value={m.loadingSource} aria-label="источник схемы с нагрузкой" onChange={e=>set({loadingSource:e.target.value})}/></label></>}
    {d?.hint&&<p className="dose-hint">{d.hint} <small>{drugDirectorySource}</small></p>}
   </div>}
-  <div className="out">{out}</div>
+  <div className="out">{out}{res&&<MedicineMath m={m} res={res}/>}</div>
  </article>;
 }
