@@ -685,3 +685,8 @@ fieldset.form:disabled .cell,fieldset.form:disabled .f .w,fieldset.form:disabled
 .imp-row input.approx{border-color:var(--warn)}
 .cell:has(input[type=date]){min-width:188px}
 .cell input[type=date]{min-width:112px}
+
+.drug-estimate{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:color-mix(in srgb,var(--mint) 16%,transparent);font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums}
+.drug-estimate strong{color:var(--destructive)}
+.drug-note,.drug-estimate span{font-size:12px;line-height:1.45;color:var(--muted-foreground)}
+.drug-note{grid-column:1/-1}

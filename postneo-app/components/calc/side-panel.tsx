@@ -23,7 +23,7 @@ export function SidePanel({p,r,rs,pending,aaName,fatName,headerIssues}:{p:Inputs
   [fatName,v(rs.fatLineMl,2)+' мл',v(rs.fatRate,1)+' мл/ч','sum'],
   ['в т. ч. Виталипид',v(rs.vitalipidMl,1)+' мл',''],
   ['Энтерально',f(rs.enteralMl,2)+' мл',f(en.volumePerKg,1)+' мл/кг'],
-  ['Препараты в/в',f(rs.drugMl,2)+' мл',rs.drugsOnTop?'сверх ФП':'с разведением'],
+  ['Препараты в/в',f(rs.drugMl,2)+' мл',rs.drugsOnTop?'сверх ФП':p.manualDrugMl!==undefined?'ввод врача':'с разведением'],
   ...(rs.enteralExtraFluid?[['Доп. энтеральная жидкость',f(rs.enteralExtraFluid,2)+' мл',''] as [string,string,string]]:[]),
   ...(rs.flush?[['Промывки (в/в)',f(rs.flush,2)+' мл',''] as [string,string,string]]:[]),
   ...(rs.other?[['Прочая жидкость (в/в)',f(rs.other,2)+' мл',''] as [string,string,string]]:[]),
@@ -61,7 +61,7 @@ export function SidePanel({p,r,rs,pending,aaName,fatName,headerIssues}:{p:Inputs
   </tbody></table>
   <dl className="keys"><div><dt>Белок всего</dt><dd>{v(rs.proteinPlan.achievedPerKg,2)} г/кг</dd></div><div><dt>Жиры в/в</dt><dd>{v(kg&&rs.fatGrams!==null?rs.fatGrams/kg:null,2)} г/кг</dd></div><div><dt>ккал по КР</dt><dd>{v(rs.kr.perKg,0)} /кг</dd></div></dl>
   {p.medicines.length>0&&<MedList p={p} r={r} rs={rs}/>}
-  <div className="na"><div><dt>Натрий за сутки</dt><dd><b>{f(rs.sodium.perKg,2)} ммоль/кг</b> · {f(rs.sodium.totalMmol,2)} ммоль</dd></div><div><dt>из растворителей препаратов</dt><dd>{f(rs.sodium.diluentMmol,2)} ммоль · {f(rs.sodium.diluentPerKg,2)} ммоль/кг</dd></div><div><dt>NaCl в основной линии</dt><dd>{f(rs.sodium.lineMmol,2)} ммоль</dd></div><div className="hint">NaCl 0,9 % даёт 0,154 ммоль/мл. Ориентир КР после начала диуреза 2–3 ммоль/кг/сут, ЭНМТ до 4–5.</div></div>
+  <div className="na"><div><dt>Натрий за сутки</dt><dd><b>{f(rs.sodium.perKg,2)} ммоль/кг</b> · {f(rs.sodium.totalMmol,2)} ммоль</dd></div><div><dt>из растворителей по назначениям</dt><dd>{f(rs.sodium.diluentMmol,2)} ммоль · {f(rs.sodium.diluentPerKg,2)} ммоль/кг</dd></div><div><dt>NaCl в основной линии</dt><dd>{f(rs.sodium.lineMmol,2)} ммоль</dd></div><div className="hint">NaCl 0,9 % даёт 0,154 ммоль/мл. Ориентир КР после начала диуреза 2–3 ммоль/кг/сут, ЭНМТ до 4–5.</div></div>
   {(warnings.length>0||headerIssues.length>0)&&<div className="alerts">{warnings.map(x=><div key={x} className="alert">{x}</div>)}{headerIssues.map(x=><div key={x} className="alert muted">Для печати: {x}</div>)}</div>}
  </aside>;
 }
@@ -78,6 +78,6 @@ function MedList({p,r,rs}:{p:Inputs;r:Result;rs:Result}){
    const n=24/(numeric(m.interval)||24);const perDay=numeric(m.dose)!==null?numeric(m.dose)!*n:null;
    return <li key={m.id}><b>{name}</b><span><em>{ru(m.dose)} {m.unit||'мг/кг'} × {f(n,0)}</em>{perDay!==null&&<> · {f(perDay,1)} {m.unit||'мг/кг'}/сут</>}</span><span><em>{f(res.doseAmount,2)} {res.doseLabel}</em> на введение · {times}{res.intravenous?<> · {m.diluent.trim()||'растворитель'} до {ru(m.volume)} мл · {f(res.fluidVolume,1)} мл/сут</>:<> · {routeShort(m.route)}, {res.volume!==null&&m.volume.trim()?<>{m.diluent.trim()||'растворитель'} до {ru(m.volume)} мл</>:'без разведения'}</>}</span>{res.loadingMg!==null&&res.loadingMg>0&&<span>нагрузка: <em>{f(res.loadingMg,2)} мг</em> в {m.loadingFirst||'—'}{res.loadingVolume?<> · до {ru(m.loadingVolume)} мл{m.loadingHours.trim()?<> за {ru(m.loadingHours)} ч</>:null}</>:null}</span>}</li>;
   })}</ul>
-  <div className="sum2"><span>Препараты в/в с разведением</span><b>{f(rs.drugMl,2)} мл</b></div>
+  <div className="sum2"><span>По назначениям в/в</span><b>{r.estimatedDrugMl===null?'—':'≈ '+f(r.estimatedDrugMl,2)+' мл'}</b></div>
  </>;
 }

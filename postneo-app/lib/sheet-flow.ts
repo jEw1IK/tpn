@@ -19,7 +19,7 @@ export function shiftDate(date:string,days:number):string{
 export const todayIso=(now=new Date())=>new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
 
 /** Пустой лист отделения: кормления по часам, растворители в суточном объёме, глюкоза 5 % и 40 %, жиры за 20 ч. */
-export const freshSheet=():Inputs=>({...blank(),enteralMode:'feeds8',drugFluid:'included',lowGlucose:'5',highGlucose:'40',fatHours:'20',start:'08:00'});
+export const freshSheet=():Inputs=>({...blank(),enteralMode:'feeds8',drugFluid:'included',manualDrugMl:'',lowGlucose:'5',highGlucose:'40',fatHours:'20',start:'08:00'});
 
 /** Вес на дату из взвешиваний; если на этот день нет, берём последний раньше. */
 export function weightOn(weights:readonly WeightPoint[],date:string,exact=false):number|null{
@@ -36,7 +36,7 @@ export function nextSheetInputs({patient,date,previous,weights}:{patient:Patient
  const life=daysBetween(patient.birthDate,date);const hospital=daysBetween(patient.admittedOn,date);
  const today=weightOn(weights,date,true);const yesterday=weightOn(weights,shiftDate(date,-1));
  const toStr=(n:number|null)=>n===null?'':String(n);
- return {...base,drugFluid:'included',
+ return {...base,drugFluid:'included',manualDrugMl:'',
   surname:patient.surname,historyNumber:patient.historyNumber,birthDate:patient.birthDate,sheetDate:date,sex:patient.sex,
   gestation:toStr(patient.gestationWeeks),gestationDays:toStr(patient.gestationDays??0),pcvMode:'auto',
   day:life===null?'':String(Math.max(1,life+1)),hospitalDay:hospital===null?'':String(Math.max(1,hospital+1)),

@@ -65,8 +65,12 @@ export function SheetEditor({patientId,date,role}:{patientId:number;date:string;
   try{
    if(timer.current)clearTimeout(timer.current);
    await flush();
-   if(action==='sign'&&stored.current?.inputs.drugFluid==='extra'){
-    latest.current={p:stored.current.inputs,ui:{...defaultUi,...(stored.current.ui as Partial<Ui>)}};
+   if(action==='sign'&&stored.current){
+    const inputs={...stored.current.inputs,manualDrugMl:stored.current.inputs.manualDrugMl??''};
+    if(!summarize(inputs).valid)throw new Error('Проверьте поля листа и объём в/в препаратов перед подписью.');
+   }
+   if(action==='sign'&&stored.current&&(stored.current.inputs.drugFluid==='extra'||stored.current.inputs.manualDrugMl===undefined)){
+    latest.current={p:{...stored.current.inputs,manualDrugMl:stored.current.inputs.manualDrugMl??''},ui:{...defaultUi,...(stored.current.ui as Partial<Ui>)}};
     await flush();
    }
    await api('/api/patients/'+patientId+'/sheets/'+date,{method:'POST',json:{action}});
@@ -83,5 +87,5 @@ export function SheetEditor({patientId,date,role}:{patientId:number;date:string;
   {status==='signed'&&role==='admin'&&<button type="button" className="tb" onClick={()=>act('unsign')} disabled={busy}><Unlock size={14} aria-hidden="true"/>Снять подпись</button>}
  </>;
  const note=busy?'Сохраняю лист…':status==='signed'?<><b>Лист подписан</b>{d.sheet.signedAt?' '+new Date(d.sheet.signedAt).toLocaleString('ru-RU'):''}. Поля закрыты, печать работает. Изменения только через снятие подписи администратором.</>:<><b>Только просмотр.</b> Листы ведёт врач, медсестра смотрит и печатает.</>;
- return <Calculator initial={d.sheet.data.inputs} initialUi={{...defaultUi,...(d.sheet.data.ui as Partial<Ui>)}} onChange={onChange} locked={locked||busy} signed={status==='signed'&&stored.current?.inputs.drugFluid==='extra'} lockedNote={note} fixedHeader toolbar={toolbar} allowNew={false}/>;
+ return <Calculator initial={d.sheet.data.inputs} initialUi={{...defaultUi,...(d.sheet.data.ui as Partial<Ui>)}} onChange={onChange} locked={locked||busy} signed={status==='signed'} lockedNote={note} fixedHeader toolbar={toolbar} allowNew={false}/>;
 }

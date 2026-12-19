@@ -24,7 +24,7 @@ const FAT:readonly (readonly [string,string])[]=[['Липоплюс 20%','20'],[
 export type Ui={aaName:string;fatName:string};
 export const defaultUi:Ui={aaName:'Аминовен Инфант 10%',fatName:'Липоплюс 20%'};
 /** Стартовый лист: пример из движка, кормления по часам, растворители препаратов в суточном объёме. */
-export const fresh=():Inputs=>({...example(),enteralMode:'feeds8',drugFluid:'included',fatHours:'20',lowGlucose:'5',highGlucose:'40'});
+export const fresh=():Inputs=>({...example(),enteralMode:'feeds8',drugFluid:'included',manualDrugMl:'',fatHours:'20',lowGlucose:'5',highGlucose:'40'});
 
 /** Enter ведёт к следующему полю, Shift + Enter назад: лист заполняется с клавиатуры, не отрывая рук. */
 function moveBetweenFields(event:React.KeyboardEvent<HTMLElement>){
@@ -38,13 +38,16 @@ function moveBetweenFields(event:React.KeyboardEvent<HTMLElement>){
 export type CalculatorProps={initial:Inputs;initialUi?:Ui;onChange?:(p:Inputs,ui:Ui)=>void;locked?:boolean;signed?:boolean;lockedNote?:ReactNode;fixedHeader?:boolean;toolbar?:ReactNode;allowNew?:boolean};
 /** Лист расчёта. Состояние живёт здесь; кто хранит лист, решает родитель через onChange. */
 export function Calculator({initial,initialUi,onChange,locked=false,signed=false,lockedNote,fixedHeader=false,toolbar,allowNew=true}:CalculatorProps){
- const [p,setP]=useState<Inputs>(initial);const [ui,setUi]=useState<Ui>(initialUi??defaultUi);
+ const [p,setP]=useState<Inputs>(()=>signed?initial:{...initial,manualDrugMl:initial.manualDrugMl??''});const [ui,setUi]=useState<Ui>(initialUi??defaultUi);
  const [notice,setNotice]=useState('');const first=useRef(true);
  const [refOpen,setRefOpen]=useState(false);const [refTab,setRefTab]=useState<RefTab>('fluid');
  const [printOpen,setPrintOpen]=useState(false);const [pop,setPop]=useState(false);const [fill,setFill]=useState('');
  const popTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  useEffect(()=>{if(first.current){first.current=false;return;}onChange?.(p,ui);},[p,ui]); // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),1800);return()=>clearTimeout(t);},[notice]);
+ useEffect(()=>{
+  if(!signed)setP(old=>old.manualDrugMl===undefined?{...old,manualDrugMl:''}:old);
+ },[signed]);
  const update=(patch:Partial<Inputs>)=>setP(old=>({...old,...patch,drugFluid:'included'}));
  const r=useMemo(()=>calculate(p,{signed}),[p,signed]);
  /** Пока у препарата нет дозы, лист считается без него: «чек» не гаснет, а препарат помечен отдельно. */
@@ -69,7 +72,7 @@ export function Calculator({initial,initialUi,onChange,locked=false,signed=false
    {toolbar}
    <span className="sp"/>
    {!fixedHeader&&<KartLink className="tb" path="/login" title="Пациенты отделения: вход по логину"><Users size={15} aria-hidden="true"/>Отделение</KartLink>}
-   {allowNew&&<button type="button" className="tb" onClick={()=>update({...blank(),enteralMode:'feeds8',drugFluid:'included',lowGlucose:'5',highGlucose:'40',fatHours:'20'})} title="Очистить лист"><Eraser size={15} aria-hidden="true"/>Новый</button>}
+   {allowNew&&<button type="button" className="tb" onClick={()=>update({...blank(),enteralMode:'feeds8',drugFluid:'included',manualDrugMl:'',lowGlucose:'5',highGlucose:'40',fatHours:'20'})} title="Очистить лист"><Eraser size={15} aria-hidden="true"/>Новый</button>}
    <button type="button" className="tb" onClick={()=>setPrintOpen(true)}><Printer size={15} aria-hidden="true"/>Печать</button>
    <button type="button" className="tb" onClick={()=>openRef()} aria-haspopup="dialog"><BookOpen size={15} aria-hidden="true"/>Методичка</button>
    <ThemeToggle/>
@@ -136,9 +139,17 @@ export function Calculator({initial,initialUi,onChange,locked=false,signed=false
       <Inp id="carrierMl" label="Проводник" unit="мл" value={p.carrierMl} onChange={carrierMl=>update({carrierMl})}/>
       <Sel id="highGlucose" label="Больший %" value={p.highGlucose} onChange={highGlucose=>update({highGlucose})} options={[['40','Глюкоза 40 %'],['20','Глюкоза 20 %'],['10','Глюкоза 10 %']]} bad={r.issues.some(i=>i.field==='highGlucose')}/>
       <Sel id="lowGlucose" label="Меньший %" value={p.lowSolution==='glucose'?p.lowGlucose:p.lowSolution==='nacl'?'nacl':'0'} onChange={x=>update(x==='nacl'?{lowSolution:'nacl',lowGlucose:'0'}:x==='0'?{lowSolution:'water',lowGlucose:'0'}:{lowSolution:'glucose',lowGlucose:x})} options={[['10','Глюкоза 10 %'],['5','Глюкоза 5 %'],['0','Вода для инъекций'],['nacl','NaCl 0,9 %']]}/>
-      <Ro label="Препараты в/в">{f(rs.drugMl,2)} мл/сут · {rs.drugsOnTop?'в старом листе добавлены сверх ФП':'уже учтены с разведением'}</Ro>
+      {p.manualDrugMl===undefined?<Ro label="Препараты в/в">{f(r.drugMl,2)} мл/сут · {r.drugsOnTop?'сверх ФП':'с разведением'}</Ro>:<>
+       <Inp id="manualDrugMl" label="Доп. жидкость на в/в препараты" unit="мл/сут" value={p.manualDrugMl} placeholder="Введите объём" onChange={manualDrugMl=>update({manualDrugMl})} bad={r.issues.some(i=>i.field==='manualDrugMl')}/>
+       <div className="drug-estimate" role="status">
+        <b>{r.estimatedDrugMl===null?'Проверьте параметры назначений':'По назначениям ≈ '+f(r.estimatedDrugMl,2)+' мл/сут'}</b>
+        {r.drugDifference!==null&&Math.abs(r.drugDifference)>=0.005&&<strong>Введено на {f(Math.abs(r.drugDifference),2)} мл {r.drugDifference>0?'больше':'меньше'}</strong>}
+        <span>Из базы вычитается только введённый объём.</span>
+       </div>
+       <div className="drug-note">Сложите в/в препараты с разведением за сутки, включая непрерывные инфузии{r.insulinMl?' и инсулин ('+f(r.insulinMl,2)+' мл)':''}. Промывки и прочую жидкость укажите отдельно.</div>
+      </>}
       <Inp id="flush" label="Промывки (в/в)" unit="мл/сут" value={p.flush} onChange={flush=>update({flush})} bad={r.issues.some(i=>i.field==='flush')}/>
-      <Inp id="other" label="Прочая в/в, без учтённых препаратов" unit="мл/сут" value={p.other} onChange={other=>update({other})} bad={r.issues.some(i=>i.field==='other')}/>
+      <Inp id="other" label="Прочая в/в без лекарств и промывок" unit="мл/сут" value={p.other} onChange={other=>update({other})} bad={r.issues.some(i=>i.field==='other')}/>
       <Ro label="На основной раствор по ФП">{rs.fluidPlan.baseAvailable===null?'—':rs.fluidPlan.baseAvailable<0?'Уже сверх ФП на '+f(-rs.fluidPlan.baseAvailable,2)+' мл':f(rs.fluidPlan.baseAvailable,2)+' мл/сут'}</Ro>
      </div>
     </Blk>

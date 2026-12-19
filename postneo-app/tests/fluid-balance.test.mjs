@@ -51,12 +51,12 @@ test('Сценарий +20,73 мл. Не занижать потребность
  near(changed.allFluid,162.4);near(changed.base,81.4);near(fluidExcessMl(changed),0);
  near(changed.glucoseGrams,r.glucoseGrams);near(changed.aaGrams,r.aaGrams);near(changed.fatGrams,r.fatGrams);
 });
-test('Черновик и новый день автоматически вычитают лекарственные растворы, старый подписанный лист неизменен',()=>{
+test('Новый день требует ручного ввода, старый подписанный лист неизменен',()=>{
  const p=sample({drugFluid:'extra'});const old=result(p,{signed:true});
  near(old.base,87);near(old.allFluid,152);near(summarize(p,true).total,152);
  near(result(p).base,79);near(summarize(p).total,144);
  const next=nextSheetInputs({patient:{surname:'Тест',historyNumber:'0',birthDate:p.birthDate,admittedOn:p.birthDate,sex:'male',gestationWeeks:30,gestationDays:0,birthWeight:1200},date:'2026-10-07',weights:[],previous:p});
- assert.equal(next.drugFluid,'included');near(result(next).base,79);assert.equal(p.drugFluid,'extra');
+ assert.equal(next.drugFluid,'included');assert.equal(next.manualDrugMl,'');assert.equal(calculate(next).valid,false);near(result({...next,manualDrugMl:'8'}).base,79);assert.equal(p.drugFluid,'extra');
 });
 test('Если объём исчерпан без основы, программа не показывает отрицательные мл или мнимый запас',()=>{
  const r=result(sample({fluid:'40',lowGlucose:'0',gir:'0'}));
@@ -71,4 +71,31 @@ test('Баланс и неизменность глюкозы при измен�
   near(r.fluidPlan.baseAvailable,available);near(r.glucoseGrams,8.64);
   near(r.base,Math.max(available,864/high));near(fluidExcessMl(r),Math.max(0,864/high-available));
  }
+});
+
+test('Врач вводит объём один раз, подсказка меняется независимо от баланса',()=>{
+ const p=sample({manualDrugMl:'12,5',flush:'1',other:'2'});
+ const r=result(p);
+ near(r.estimatedDrugMl,8);near(r.drugMl,12.5);near(r.base,71.5);near(r.allFluid,144);
+ const pump={...newMedicine('dopamine','dop'),dose:'5',pump:'0.5',hours:'24'};
+ const changed=result({...p,medicines:[...p.medicines,pump]});
+ near(changed.estimatedDrugMl,20);near(changed.base,71.5);near(changed.drugDifference,-7.5);
+ const slower=result({...p,medicines:[...p.medicines,{...pump,pump:'0.25'}]});
+ near(slower.estimatedDrugMl,14);near(slower.base,71.5);
+ near(result(p,{signed:true}).base,71.5);
+});
+test('Пустой ввод с назначениями не равен нулю. Ноль и пустой лист допустимы',()=>{
+ for(const manualDrugMl of ['','-1','abc','1,2.3']){
+  const r=calculate(sample({manualDrugMl}));
+  assert.equal(r.valid,false);assert.equal(r.allFluid,null);near(r.estimatedDrugMl,8);
+ }
+ near(result(sample({manualDrugMl:'0'})).base,87);
+ near(result(sample({manualDrugMl:'',medicines:[]})).base,87);
+ near(result(sample({manualDrugMl:'4',medicines:[]})).base,83);
+});
+test('Для неполных назначений подсказка недоступна, инсулин не дублируется',()=>{
+ const p=sample({manualDrugMl:'20',insulin:'0.1'});
+ const r=result(p);near(r.estimatedDrugMl,20);near(r.base,67);
+ p.medicines[0].dose='';const bad=calculate(p);
+ assert.equal(bad.estimatedDrugMl,null);assert.equal(bad.valid,false);
 });

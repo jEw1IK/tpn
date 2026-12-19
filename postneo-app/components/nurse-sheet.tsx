@@ -88,7 +88,7 @@ export function NurseSheet({p,r,header}:{p:Inputs;r:Result;header:PatientHeader}
  const show=(x:number|null|undefined,d=1)=>f(r.valid?x:null,d);
  const summary:[string,React.ReactNode][]=[
   ['Жидкость за сутки',<>{show(r.allFluid,2)} мл <small>ФП {show(r.total,2)} мл · {f(numeric(p.fluid),2)} мл/кг</small></>],
-  ['Получит в/в',<>{show(r.ivTotal,2)} мл <small>{show(r.ivTotal!==null&&kg?r.ivTotal/kg:null,0)} мл/кг</small></>],
+  ['Получит в/в',<>{show(r.ivTotal,2)} мл {p.manualDrugMl!==undefined&&<small>в т. ч. препараты по вводу врача {show(r.drugMl,2)} мл · </small>}<small>{show(r.ivTotal!==null&&kg?r.ivTotal/kg:null,0)} мл/кг</small></>],
   ['Энтерально',<>{show(r.enteralMl,2)} мл <small>{r.enteralExtraFluid?'+ '+show(r.enteralExtraFluid,1)+' мл доп.':<>{show(en.volumePerKg,0)} мл/кг{trophic?' троф.':''}</>}</small></>],
   ['Основной раствор',<>{show(r.base,2)} мл <small>{show(r.mainLinePercent,2)} %</small></>],
   ['Глюкоза общ. / в/в',<>{f(numeric(p.gir),1)} / {show(r.girIv,1)} <small>мг/кг/мин · {show(r.glucoseGrams,1)} г</small></>],
