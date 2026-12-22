@@ -3,7 +3,7 @@
 import {routeShort} from '@/lib/directory';
 import {clock,drugs,fluidExcessMl,numeric,type Inputs,type Result} from '@/lib/tpn';
 import {MedicineMath} from './medicine-math';
-import {formatNumber as f,formatConcentration,medicineNumber,rateNumber,volumeNumber,formatDose} from '@/lib/format';
+import {formatNumber as f,formatConcentration,medicineNumber,rateNumber,medicationRateNumber,volumeNumber,pumpImpact,formatDose} from '@/lib/format';
 import {ru} from './fields';
 
 /** Стеклянный «чек» справа: что получилось, построчно, как видит сестра. rs — расчёт без препаратов, у которых ещё нет дозы. */
@@ -40,6 +40,11 @@ export function SidePanel({p,r,rs,pending,aaName,fatName,headerIssues}:{p:Inputs
   ...(rs.other?[['Прочая жидкость (в/в)',volumeNumber(rs.other)+' мл',''] as [string,string,string]]:[]),
   ['Итого за сутки',volumeNumber(rs.allFluid)+' мл',f(rs.receivedPerKg,1)+' мл/кг','sum'],
  ];
+ const effects=rs.valid?[
+  ['Основной раствор',pumpImpact(rs.baseRate,rs.base,numeric(p.baseHours))],
+  [aaName,pumpImpact(rs.aaRate,rs.aaMl,rs.aaInfusionHours)],
+  [fatName,pumpImpact(rs.fatRate,rs.fatLineMl,numeric(p.fatHours))],
+ ].filter(([,impact])=>impact):[];
  const over=fluidExcessMl(rs);
  const warnings=rs.warnings.filter(x=>x!==rs.volumeWarning||!over);
  const alerts=[...rs.errors,...(pending.length?['Не вошли в расчёт до заполнения полей (включая объём введения) — '+pending.join(', ')]:[])];
@@ -70,6 +75,10 @@ export function SidePanel({p,r,rs,pending,aaName,fatName,headerIssues}:{p:Inputs
    {!noBase&&<tr className="sum"><td>Основной раствор</td><td className="n">{ml(rs.base)} мл</td><td className={'r'+(high?' w':'')}>{v(rs.mainLinePercent,2)} %</td></tr>}
    {rows.map(([a,b,c,cls],i)=><tr key={i} className={cls}><td>{a}</td><td className="n">{b}</td><td className="r">{c}</td></tr>)}
   </tbody></table>
+  {effects.length>0&&<details className="daily-energy">
+   <summary>Объёмы при шаге помпы 0,1 мл/ч</summary>
+   {effects.map(([line,impact])=><p className="hint" key={line}><b>{line}</b> · {impact}</p>)}
+  </details>}
   <dl className="keys"><div><dt>Белок всего</dt><dd>{v(rs.proteinPlan.achievedPerKg,2)} г/кг</dd></div><div><dt>Жиры в/в</dt><dd>{v(kg&&rs.fatGrams!==null?rs.fatGrams/kg:null,2)} г/кг</dd></div><div><dt>{energy.legacy?'Без в/в АК':'Энергия за сутки'}</dt><dd data-testid="kcal-kg">{v(energy.perKg,energy.legacy?0:1)} <small>ккал/кг</small></dd></div></dl>
   {energy.legacy?<p className="hint">Подписанный лист · прежний расчёт без в/в аминокислот</p>
    :energy.missingLipid?<p className="hint">Энергия жиров · состав эмульсии не указан</p>
@@ -101,7 +110,7 @@ function MedList({p,r,rs}:{p:Inputs;r:Result;rs:Result}){
    if(!res||!res.valid)return <li key={m.id}><b>{name}</b><span className="pend">{res?res.errors.join(' · '):''}</span></li>;
    const times=res.times.map(t=>clock(t,p.start)).join(', ');
    if(res.kind==='continuous'&&m.mode==='continuous')return <li key={m.id}><b>{name}</b>
-    <span><em>{ru(m.dose)} {m.unit}</em> · {rateNumber(res.rate,m.method==='rate')} мл/ч · {volumeNumber(res.fluidVolume)} мл/сут</span>
+    <span><em>{ru(m.dose)} {m.unit}</em> · {medicationRateNumber(res.rate,m.method==='rate')} мл/ч · {volumeNumber(res.fluidVolume)} мл/сут</span>
     <span>В шприце <em>{formatDose(res.amountMg,'мг',m.method==='amount')}</em> · {m.diluent.trim()||'растворитель'} до {ru(m.volume)} мл · {formatConcentration(res.concentration)}</span>
     <MedicineMath m={m} res={res}/></li>;
    if(res.kind==='blood')return <li key={m.id}><b>{name}</b><span><em>{ru(m.dose)} мл/кг</em> → {volumeNumber(res.volume)} мл · {times} · вне баланса</span></li>;

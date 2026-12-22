@@ -37,12 +37,12 @@ test('Неполный расчёт скрывает вычисленные зн
  const p=example();p.weight='';const rows=buildNurseRows(p,calculate(p));
  assert.ok(rows.every(row=>row.volume==='—'&&row.rate==='—'));
  assert.ok(rows.find(row=>row.id==='example-amp').details.some(line=>line.includes('37,5 мг/кг')));
- assert.ok(rows.flatMap(row=>row.details).every(line=>!line.includes('NaN')&&!line.includes('Infinity')&&!line.includes('48,75 мг')&&!line.includes('≈48,8 мг')));
+ assert.ok(rows.flatMap(row=>row.details).every(line=>!line.includes('NaN')&&!line.includes('Infinity')&&!line.includes('48,75 мг')&&!line.includes('48,8 мг')));
  const q=example();q.gir='ошибка';assert.ok(buildNurseRows(q,calculate(q)).every(row=>row.volume==='—'&&row.rate==='—'));
 });
 test('Компоненты базы имеют одну строку объёма и сохраняют полный состав',()=>{
  const p=example(),r=calculate(p),rows=buildNurseRows(p,r);
- const base=rows.find(row=>row.kind==='base');near(number(base.volume),r.base);assert.equal(base.rate,'≈3,8');near(r.baseRate,92/24);
+ const base=rows.find(row=>row.kind==='base');near(number(base.volume),r.base);assert.equal(base.rate,'3,8');near(r.baseRate,92/24);
  assert.ok(base.details.some(line=>line.includes('Глюкоза 10%')&&line.includes('глюкоза 20%')));
  assert.ok(base.details.some(line=>line.includes('Глюконат кальция 10 %')&&line.includes('ммоль/мл')));
  assert.ok(base.details.some(line=>line.includes('в растворе глюкозы')&&line.includes('во всей линии')));
@@ -70,7 +70,7 @@ test('Часть нагрузки выведена отдельно от пол�
  assert.equal(main.volume,'4');assert.equal(load.volume,'1');assert.equal(load.rate,'6');
  near(number(main.volume)+number(load.volume),r.medicines[0].volume);
  assert.ok(load.details.some(line=>line.includes('Полный объём нагрузки 3 мл')&&line.includes('23:50')));
- assert.ok(load.details.some(line=>line.includes('≈2,2 мг и 1 мл')));
+ assert.ok(load.details.some(line=>line.includes('2,2 мг и 1 мл')));
  assert.doesNotMatch(main.details.join(' '),/0,4875 мл|1,5125 мл|препарат 0,5 мл/);
  assert.match(main.details.join(' '),/Раствор 2 мл/);
  assert.ok(main.details.some(line=>line.includes('Исходная концентрация 100 мг/мл')));
@@ -121,7 +121,7 @@ test('Сестринский лист сохраняет назначенную 
 test('Подробная строка аминокислот использует рассчитанную в/в дозу после энтерального белка',()=>{
  const p=example();Object.assign(p,{aa:'4',enteralMode:'feeds',formulaId:'nutrilon-pre-0',feedingMl:'5',feedingCount:'8',gir:'3',lowGlucose:'0'});
  const r=calculate(p);assert.equal(r.valid,true);const row=buildNurseRows(p,r).find(row=>row.kind==='amino');
- assert.equal(row.volume,'42');assert.equal(row.rate,'≈1,8');
+ assert.equal(row.volume,'42');assert.equal(row.rate,'1,8');
  assert.deepEqual(row.details,['3,23 г/кг/сут → 4,2 г; вводить за 24 ч.']);assert.deepEqual(row.marks,Array(24).fill(''));
 });
 test('При покрытой или превышенной цели подробный лист явно сообщает, что аминокислоты в/в не требуются',()=>{

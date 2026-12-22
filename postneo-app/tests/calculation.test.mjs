@@ -234,11 +234,11 @@ test('Помпа: скорость с шагом 0,1 мл/ч; предупреж
  const pump=r=>r.warnings.filter(w=>w.includes('помп'));
  assert.deepEqual(pump(calculate(example())),[],'0,40625 → 0,4 мл/ч: меньше 5 %, без предупреждения');
  const fat=calculate({...example(),weight:'1300',fat:'2',fatPercent:'20',fatHours:'24'});near(fat.fatRate,13/24);
- assert.deepEqual(pump(fat),['Жировая эмульсия: на помпе 0,5 мл/ч вместо 0,542 — за 24 ч уйдёт 12 мл из 13 (−8 %). Подберите объём или длительность так, чтобы скорость была кратна 0,1 мл/ч.']);
+ assert.deepEqual(pump(fat),['Жировая эмульсия: на помпе 0,5 мл/ч — за 24 ч уйдёт 12 мл из 13 (−8 %). Подберите объём или длительность так, чтобы скорость была кратна 0,1 мл/ч.']);
  const faster=calculate({...example(),weight:'1300',fat:'2',fatPercent:'20',fatHours:'18'});
  assert.deepEqual(pump(faster),[],'0,722 → 0,7 мл/ч: −3 %, без предупреждения');
  const ends=calculate({...example(),weight:'1300',fat:'2',fatPercent:'20',fatHours:'20'});
- assert.ok(pump(ends).some(w=>w.startsWith('Жировая эмульсия: на помпе 0,7 мл/ч вместо 0,65')&&w.includes('13 мл закончатся за 18,6 ч вместо 20')),pump(ends).join('\n'));
+ assert.ok(pump(ends).some(w=>w.startsWith('Жировая эмульсия: на помпе 0,7 мл/ч —')&&w.includes('13 мл закончатся за 18,6 ч вместо 20')),pump(ends).join('\n'));
  const dop=newMedicine('dopamine','dop');
  const byRate=calculate({...example(),medicines:[{...dop,dose:'5',method:'rate',pump:'0.55',volume:'12',stock:'40',hours:'24'}]});
  assert.equal(byRate.medicines[0].valid,true,byRate.medicines[0].errors.join('; '));

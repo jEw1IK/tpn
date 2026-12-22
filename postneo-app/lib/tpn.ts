@@ -1,4 +1,5 @@
-import {volumeNumber} from './format.ts';
+import {volumeNumber,pumpRate,pumpMinMlPerHour,medicineNumber,exactTenths} from './format.ts';
+export {pumpRate,pumpMinMlPerHour};
 import {nutritionEnergy,type energyVersion} from './nutrition-energy.ts';
 import {isOralRoute,needsDuration,takesDilution,bolusUnits,doseUnits,drugs as directoryDrugs,isIntravenousRoute,routeMinutes,type Drug,type DrugKind,type Group} from './directory.ts';
 export type {Group,Drug} from './directory.ts';
@@ -85,9 +86,6 @@ export const enteralFormulas:readonly EnteralFormula[]=[
 export type EnteralRowResult={id:string;formula:EnteralFormula|null;volumeMl:number|null;daily:Nutrients|null;route:string};
 /** Below this trophic threshold nutrients are not subtracted in KR mode; all fluid still counts. */
 export const trophicThresholdMlPerKg=25;
-/** Infusion pumps in the unit are set in steps of 0.1 ml/h; the slowest rate is 0.1 ml/h. */
-export const pumpMinMlPerHour=0.1;
-export const pumpRate=(rate:number)=>Math.round(rate*10)/10;
 const zeroNutrients=():Nutrients=>({energyKcal:0,proteinG:0,fatG:0,carbohydrateG:0});
 export function calculateEnteral(p:Inputs){
  const errors:string[]=[];
@@ -590,19 +588,19 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
  if(aaRate!==null&&(!Number.isFinite(aaRate)||(aaMl!==null&&aaMl>0&&aaRate===0))){error('aaHours',aaRate===0?'Положительная скорость аминокислот теряется до нуля: проверьте слишком малые значения':'Скорость аминокислот превышает числовой диапазон');aaRate=null;}
  const fatRate=fatLineMl!==null&&fh!==null?fatLineMl/fh:null;
  // The sheet shows calculated rates. For a pump with a 0.1 mL/h step, flag a line or syringe that this rounding moves by 5 % or more.
- const pumpCheck=(name:string,rate:number|null,ml:number|null,hours:number|null)=>{
+ const pumpCheck=(name:string,rate:number|null,ml:number|null,hours:number|null,manual=false)=>{
   if(rate===null||!Number.isFinite(rate)||rate<=0)return;
-  if(rate<pumpMinMlPerHour){warnings.push(`${name}: ${ru(rate,3)} мл/ч — меньше минимальной скорости помпы 0,1 мл/ч. Увеличьте объём раствора или сократите время введения.`);return;}
+  if(rate<pumpMinMlPerHour&&!exactTenths(rate)){warnings.push(`${name}: ${manual?medicineNumber(rate):'< 0,1'} мл/ч — меньше минимальной скорости помпы 0,1 мл/ч. Увеличьте объём раствора или сократите время введения.`);return;}
   const set=pumpRate(rate),shift=(set-rate)/rate;
-  if(Math.abs(shift)<0.05)return;
+  if(Math.abs(shift)<0.05-1e-12)return;
   const effect=ml===null||hours===null?`доза будет на ${ru(Math.abs(shift)*100,0)} % ${shift<0?'ниже':'выше'} расчётной`
    :shift<0?`за ${ru(hours)} ч уйдёт ${ru(set*hours)} мл из ${ru(ml)} (−${ru(-shift*100,0)} %)`:`${ru(ml)} мл закончатся за ${ru(ml/set)} ч вместо ${ru(hours)}`;
-  warnings.push(`${name}: на помпе ${ru(set)} мл/ч вместо ${ru(rate,3)} — ${effect}. Подберите объём или длительность так, чтобы скорость была кратна 0,1 мл/ч.`);
+  warnings.push(`${name}: на помпе ${ru(set)} мл/ч${manual?' вместо '+medicineNumber(rate):''} — ${effect}. Подберите объём или длительность так, чтобы скорость была кратна 0,1 мл/ч.`);
  };
  pumpCheck('Основная линия',baseRate,lineMl,bh);
  pumpCheck('Аминокислоты',aaRate,aaMl,aaInfusionHours);
  pumpCheck('Жировая эмульсия',fatRate,fatLineMl,fh);
- for(const m of medicines)if(m.valid&&m.kind==='continuous')pumpCheck(m.name,m.rate,null,null);
+ for(const m of medicines)if(m.valid&&m.kind==='continuous')pumpCheck(m.name,m.rate,null,null,p.medicines.find(med=>med.id===m.id)?.method==='rate');
  const actualGir=noBase?0:glucoseGrams!==null&&kg!==null&&kg>0&&bh!==null?glucoseGrams*1000/kg/(bh*60):null;
  // Углеводная нагрузка (мг/кг/мин за 24 ч, как «Глюкоза общ. / в/в»): общая задана врачом, энтеральная — углеводы учтённой смеси, в/в — остаток.
  const perMin=(grams:number|null)=>grams===null||kg===null||kg<=0?null:grams/(kg*1.44);

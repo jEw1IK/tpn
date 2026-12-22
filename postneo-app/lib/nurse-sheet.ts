@@ -1,5 +1,5 @@
 import {preparationDisplay} from './medicine-display.ts';
-import {formatNumber,formatConcentration,medicineNumber,rateNumber,volumeNumber,formatDose} from './format.ts';
+import {formatNumber,formatConcentration,medicineNumber,rateNumber,medicationRateNumber,volumeNumber,formatDose} from './format.ts';
 import {formatDate,nextDate} from './patient-header.ts';
 import {calculateMedicine,clock,enteredMinutes,firstOffset,hoursLabel,numeric,scheduleDay,trophicThresholdMlPerKg,type Group,type Inputs,type Medicine,type MedResult,type Result} from './tpn.ts';
 import {feedingHours,routeShort} from './directory.ts';
@@ -63,7 +63,7 @@ function medicineDetails(m:Medicine,med:MedResult|undefined,ready:boolean,start:
  const periodic=m.mode==='intermittent';
  if(med?.kind==='blood'){
   return [
-   `${entered(m.dose)} мл/кг → ${ml(med.volume)} мл; ${routeShort(m.route)||'путь не указан'}; скорость ${rateNumber(ready?med.rate:null)} мл/ч.`,
+   `${entered(m.dose)} мл/кг → ${ml(med.volume)} мл; ${routeShort(m.route)||'путь не указан'}; скорость ${medicationRateNumber(ready?med.rate:null)} мл/ч.`,
    ready?`Начало: ${med.times.length?eventTime(med.times[0],start,date):'—'}. Объём трансфузии в суточную жидкость не входит.`:'Время введения не рассчитано.',
   ];
  }
@@ -137,12 +137,12 @@ export function buildNurseRows(p:Inputs,r:Result):NurseRow[]{
   // Read maintenance directly: subtracting a large load from the rounded total can erase a small positive volume.
   const maintenance=medicationReady?calculateMedicine({...m,loading:false},r.kgToday??NaN,p.start,p.sheetDate):undefined;
   rows.push(make({id:m.id,kind:'medicine',label:med?.name||m.drug,medicineId:m.id,group:m.group,
-   details:medicineDetails(m,med,medicationReady,p.start,p.sheetDate),volume:volumeNumber(medicationReady?(med?.kind==='blood'?med.volume:maintenance?.valid?maintenance.fluidVolume:null):null),rate:rateNumber(medicationReady?med?.rate:null,m.mode==='continuous'&&m.method==='rate')}));
+   details:medicineDetails(m,med,medicationReady,p.start,p.sheetDate),volume:volumeNumber(medicationReady?(med?.kind==='blood'?med.volume:maintenance?.valid?maintenance.fluidVolume:null):null),rate:medicationRateNumber(medicationReady?med?.rate:null,m.mode==='continuous'&&m.method==='rate')}));
   if(m.loading){
    const loadShow=(value:number|null|undefined)=>formatDose(medicationReady?value:null);
    const source=m.loadingSource.trim();
    rows.push(make({id:m.id+'-loading',kind:'loading',label:(med?.name||m.drug)+' · нагрузка',medicineId:m.id,group:m.group,
-    volume:volumeNumber(medicationReady?med?.loadingDeliveredVolume:null),rate:rateNumber(medicationReady?med?.loadingRate:null),details:[
+    volume:volumeNumber(medicationReady?med?.loadingDeliveredVolume:null),rate:medicationRateNumber(medicationReady?med?.loadingRate:null),details:[
      `${entered(m.loadingDose)} ${m.unit.startsWith('мкг')?'мкг/кг':'мг/кг'} → ${loadShow(med?.loadingMg)}; ${m.route.trim()||'путь не указан'}.`,
      `Полный объём нагрузки ${entered(m.loadingVolume)} мл; вводить за ${hoursLabel(enteredMinutes(m.loadingHours,m.loadingMinutes))}. Начало: ${eventTime(firstOffset(m.loadingFirst,p.start),p.start,p.sheetDate)}.`,
      `Растворитель: ${m.diluent.trim()||'не задан'}; исходная концентрация ${m.stock.trim()?entered(m.stock)+' мг/мл':'не задана'}.`,

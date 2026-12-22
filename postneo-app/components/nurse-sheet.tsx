@@ -15,7 +15,7 @@ const lines=(text:string)=>text.split('\n').reduce((n,l)=>n+Math.max(1,Math.ceil
 const inlineRecipe=(row:WorkingRow)=>!!row.recipe&&row.recipe.length===1&&row.recipe[0][0]===row.label;
 const rowText=(row:WorkingRow,compact?:boolean)=>{const t=row.brief?row.brief:row.recipe?(row.detail??''):row.instruction;return compact&&!row.recipe?t.replace(/\n/g,' · '):t;};
 /** Объёмы в строке препарата выделяются жирным: медсестра ищет глазами «мл». */
-const emphMl=(text:string)=>text.split(/((?:до )?(?:≈|< )?\d+(?:,\d+)?\s?мл)/).map((part,i)=>i%2?<b className="quantity" key={i}>{part}</b>:part);
+const emphMl=(text:string)=>text.split(/((?:до )?(?:< )?\d+(?:,\d+)?\s?мл)/).map((part,i)=>i%2?<b className="quantity" key={i}>{part}</b>:part);
 const DENSE={name:'108mm',charsPerLine:65,line:3.4,pad:2.0,minRow:6.8};
 /** Плотная строка препарата: название, доза и разведение одной строкой текста. */
 const denseText=(row:WorkingRow)=>[row.label,row.dose,row.brief?.replace(/\n/g,' · ')].filter(Boolean).join(' · ')+(row.preparation?' · '+row.preparation:'');

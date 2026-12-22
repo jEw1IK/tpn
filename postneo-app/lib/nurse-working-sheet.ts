@@ -1,5 +1,5 @@
 import {preparationDisplay} from './medicine-display.ts';
-import {formatNumber,formatConcentration,medicineNumber,volumeNumber,formatDose,exactTenths} from './format.ts';
+import {formatNumber,formatConcentration,medicineNumber,volumeNumber,formatDose,doseDisplay,exactTenths,pumpImpact} from './format.ts';
 import {buildNurseRows,feedingMarks,lowSolutionLabel,type NurseRow} from './nurse-sheet.ts';
 import {feedingHours,routeMinutes,routeShort,takesDilution} from './directory.ts';
 import {clock,enteredMinutes,firstOffset,hoursLabel,numeric,scheduleDay,type Group,type Inputs,type Result} from './tpn.ts';
@@ -73,16 +73,18 @@ export function buildWorkingRows(p:Inputs,r:Result):WorkingRows{
   ['Гепарин',`${r.valid&&r.heparinUnits!==null?r.heparinUnits:'—'} Ед`],
  ];
  const baseDetail=`За ${entered(p.baseHours)} ч · глюкоза ${show(r.glucoseGrams,2)} г, ${show(r.glucosePercent,2)}% в растворе глюкозы, ${show(r.mainLinePercent,2)}% в линии · GIR ${show(r.actualGir,1)} · гепарин ${r.valid&&r.heparinUnits!==null?r.heparinUnits:'—'} Ед`;
+ const withImpact=(text:string,rate:number|null,volume:number|null,hours:number|null)=>
+  [text,r.valid&&pumpImpact(rate,volume,hours)].filter(Boolean).join('\n');
  const infusion=[
   ...(r.valid&&r.noBase?[]:[make(full('base'),[
    `${lowSolutionLabel(p)} ${ml(r.lowMl)} + глюкоза ${entered(p.highGlucose)}% ${ml(r.highMl)}${r.electrolytes.sumMl?` + электролиты ${ml(r.electrolytes.sumMl)}`:''}${r.carrierMl?` + проводник ${ml(r.carrierMl)}`:''} мл`,
    ...(electrolytes.length?[electrolytes.join('; ')]:[]),
    baseDetail,
-  ].join('\n'),{recipe:baseRecipe.filter(e=>e[1]!=='0 мл'),detail:''})]),
+  ].join('\n'),{recipe:baseRecipe.filter(e=>e[1]!=='0 мл'),detail:withImpact('',r.baseRate,r.base,numeric(p.baseHours))})]),
   ...(!r.valid||r.aaMl!==0?[(()=>{const aaText=`${show(r.proteinPlan.requiredIvPerKg)} г/кг/сут → ${show(r.aaGrams)} г · за ${r.aaPauses?`${show(r.aaInfusionHours,1)} ч (паузы на антибиотики ${show(r.aaPauses,1)} ч)`:`${entered(p.aaHours)} ч`}`;
-   return make(full('amino'),aaText,{recipe:[[`Аминокислоты ${entered(p.aaPercent)}%`,`${ml(r.aaMl)} мл`]],detail:aaText});})()]:[]),
+   return make(full('amino'),aaText,{recipe:[[`Аминокислоты ${entered(p.aaPercent)}%`,`${ml(r.aaMl)} мл`]],detail:withImpact(aaText,r.aaRate,r.aaMl,r.aaInfusionHours)});})()]:[]),
   ...(r.valid&&r.fatLineMl===0?[]:[make(full('fat'),`${entered(p.fat)} г/кг/сут → ${show(r.fatGrams)} г${r.enteralSubtracted.fatG?' в/в после смеси':''} · эмульсия ${ml(r.fatMl)} мл${r.vitalipidMl?` + Виталипид ${ml(r.vitalipidMl)} мл`:''} · за ${entered(p.fatHours)} ч`,
-   {recipe:[[`Жировая эмульсия ${entered(p.fatPercent)}%`,`${ml(r.fatMl)} мл`],...(r.vitalipidMl?[[exactTenths(r.vitalipidMl)?'Виталипид':`Виталипид · ${entered(p.vitalipid)} мл/кг`,`${ml(r.vitalipidMl)} мл`] as [string,string]]:[])],detail:`${entered(p.fat)} г/кг/сут → ${show(r.fatGrams)} г${r.enteralSubtracted.fatG?' в/в после смеси':''} · за ${entered(p.fatHours)} ч`})]),
+   {recipe:[[`Жировая эмульсия ${entered(p.fatPercent)}%`,`${ml(r.fatMl)} мл`],...(r.vitalipidMl?[[exactTenths(r.vitalipidMl)?'Виталипид':`Виталипид · ${entered(p.vitalipid)} мл/кг`,`${ml(r.vitalipidMl)} мл`] as [string,string]]:[])],detail:withImpact(`${entered(p.fat)} г/кг/сут → ${show(r.fatGrams)} г${r.enteralSubtracted.fatG?' в/в после смеси':''} · за ${entered(p.fatHours)} ч`,r.fatRate,r.fatLineMl,numeric(p.fatHours))})]),
   ...(r.valid&&r.insulinMl?[make(full('insulin'),`${entered(p.insulin)} Ед/кг/ч → ${medicineNumber(r.valid?r.insulinUnits:null)} Ед/сут в 12 мл воды для инъекций · 0,5 мл/ч`)]:[]),
  ];
  const medication:WorkingRow[]=[];
@@ -110,10 +112,11 @@ export function buildWorkingRows(p:Inputs,r:Result):WorkingRows{
   const stockText=stock==null?'':`${medMl(stock)} мл из ${entered(m.stock)} мг/мл`;
   const doseUnit=med?.doseLabel||'мг';
   const keepPrescribed=ready&&doseUnit==='мл'&&med?.doseAmount!=null&&!exactTenths(med.doseAmount);
-  const perDose=keepPrescribed?`${entered(m.dose)} ${m.unit}`:formatDose(ready?med?.doseAmount:null,doseUnit,!m.unit.endsWith('/кг'));
-  const dose=periodic?perDose:`${formatDose(ready?med?.amountMg:null,'мг',m.method==='amount')} в шприце`;
-  // Keep the order alongside a rounded result on paper, including in dense rows.
-  const prescribed=/^[≈<]/.test(dose)?`${entered(m.dose)} ${m.unit}`:'';
+  const shown=periodic?doseDisplay(ready?med?.doseAmount:null,doseUnit,!m.unit.endsWith('/кг'))
+   :doseDisplay(ready?med?.amountMg:null,'мг',m.method==='amount');
+  const order=`${entered(m.dose)} ${m.unit}`;
+  const dose=keepPrescribed?order:periodic?shown.text:`${shown.text} в шприце`;
+  const prescribed=!keepPrescribed&&shown.rounded?order:'';
   const noDilution=`без разведения${med&&!med.intravenous?', вне баланса':''}`;
   const toVolume=`${diluent} до ${prepared} мл`;
   const byDose=(volume:string,small:boolean)=>{
@@ -149,8 +152,8 @@ export function buildWorkingRows(p:Inputs,r:Result):WorkingRows{
    const loadWarning=loadPartial?`Часть за сутки ${load.volume} мл (${medShow(med?.loadingDeliveredMg)}), полный объём нагрузки ${entered(m.loadingVolume)} мл.`:undefined;
    const loadTiming=ready?[clockTime(offset,p.start)]:[];
    const review=ready&&med?preparationDisplay(m,med,true):null;
-   const loadDose=medShow(med?.loadingMg);
-   const loadPrescribed=/^[≈<]/.test(loadDose)?`${entered(m.loadingDose)} ${m.unit.startsWith('мкг')?'мкг':'мг'}/кг`:'';
+   const {text:loadDose,rounded:loadRounded}=doseDisplay(ready?med?.loadingMg:null);
+   const loadPrescribed=loadRounded?`${entered(m.loadingDose)} ${m.unit.startsWith('мкг')?'мкг':'мг'}/кг`:'';
    const loadMix=!takesDilution(m.route)?'без разведения':review?.doseOnly?byDose(entered(m.loadingVolume),review.small)
     :[review?.ml!=null?`${medMl(review.ml)} мл из ${entered(m.stock)} мг/мл`:'',`${diluent} до ${entered(m.loadingVolume)} мл`].filter(Boolean).join(' + ');
    const loadRoute=`${routeLabel(m.route)}${loadMinutes&&!/\(за /.test(m.route)?` за ${hoursLabel(loadMinutes)}`:''}`;

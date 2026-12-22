@@ -6,7 +6,7 @@ import {bloodRoutes,diluents,doseUnits,drugDirectorySource,groupNames,routeShort
 import {clock,drugs,newMedicine,scheduleDay,type Inputs,type MedResult,type Medicine,type Result} from '@/lib/tpn';
 import {caffeineBenzoate} from '@/lib/medicine-display';
 import {MedicineMath} from './medicine-math';
-import {formatNumber as f,formatConcentration,rateNumber,volumeNumber,formatDose} from '@/lib/format';
+import {formatNumber as f,formatConcentration,medicationRateNumber,volumeNumber,formatDose} from '@/lib/format';
 import {Pick,dot,ru} from './fields';
 
 /** Вкладки групп: антибиотики вместе с противогрибковыми и противовирусными, кардиотоники отдельно. */
@@ -125,10 +125,10 @@ function DrugCard({m,res,start,set,remove}:{m:Medicine;res:MedResult|undefined;s
  const course=res?.courseDay?<> · сутки {res.courseDay}{res.skipToday&&res.nextDoseDate?<>, <b>сегодня пропуск</b>, следующее введение {ruDay(res.nextDoseDate)}</>:res.nextDoseDate?<>, следующее {ruDay(res.nextDoseDate)}</>:null}</>:null;
  const setLoading=(v:string)=>set({loadingDose:v,loading:v.trim()!=='',loadingVolume:m.loadingVolume||m.volume||'2',loadingHours:m.loadingHours||'',loadingSource:m.loadingSource||'схема отделения',loadingFirst:m.loadingFirst||m.first});
  const out=!res?'':!res.valid?<span className="w">{res.errors.join(' · ')}</span>
-  :blood?<><b>{volumeNumber(res.volume)} мл</b> · {rateNumber(res.rate)} мл/ч · {times} · вне баланса</>
-  :continuous?<><b>{formatDose(res.amountMg,'мг',m.method==='amount')}</b> в шприце · {formatConcentration(res.concentration)} · <b>{rateNumber(res.rate,m.method==='rate')} мл/ч</b> · {volumeNumber(res.fluidVolume)} мл/сут</>
+  :blood?<><b>{volumeNumber(res.volume)} мл</b> · {medicationRateNumber(res.rate)} мл/ч · {times} · вне баланса</>
+  :continuous?<><b>{formatDose(res.amountMg,'мг',m.method==='amount')}</b> в шприце · {formatConcentration(res.concentration)} · <b>{medicationRateNumber(res.rate,m.method==='rate')} мл/ч</b> · {volumeNumber(res.fluidVolume)} мл/сут</>
   :!res.intravenous?<><b>{formatDose(res.doseAmount,res.doseLabel,!m.unit.endsWith('/кг'))}</b> на введение · {times} · {routeShort(m.route)}, {res.volume!==null&&m.volume.trim()?<>{m.diluent.trim()||'растворитель'} до {ru(m.volume)} мл</>:'без разведения'}, вне баланса{course}{res.loadingMg?<> · нагрузка {formatDose(res.loadingMg)} в {m.loadingFirst||'—'}</>:null}</>
-  :<><b>{formatDose(res.doseAmount,res.doseLabel,!m.unit.endsWith('/кг'))}</b> на введение · {formatConcentration(res.concentration)} · {res.rate!==null&&<><b>{rateNumber(res.rate)} мл/ч</b> · </>}{volumeNumber(res.fluidVolume)} мл/сут · {res.skipToday?'сегодня не вводится':times}{course}{res.loadingMg?<> · нагрузка <b>{formatDose(res.loadingMg)}</b> в {m.loadingFirst||'—'}{res.loadingVolume?<>, до {ru(m.loadingVolume)} мл{m.loadingHours.trim()?<> за {ru(m.loadingHours)} ч</>:null}</>:null}</>:null}</>;
+  :<><b>{formatDose(res.doseAmount,res.doseLabel,!m.unit.endsWith('/кг'))}</b> на введение · {formatConcentration(res.concentration)} · {res.rate!==null&&<><b>{medicationRateNumber(res.rate)} мл/ч</b> · </>}{volumeNumber(res.fluidVolume)} мл/сут · {res.skipToday?'сегодня не вводится':times}{course}{res.loadingMg?<> · нагрузка <b>{formatDose(res.loadingMg)}</b> в {m.loadingFirst||'—'}{res.loadingVolume?<>, до {ru(m.loadingVolume)} мл{m.loadingHours.trim()?<> за {ru(m.loadingHours)} ч</>:null}</>:null}</>:null}</>;
  return <article className={'drug'+(res&&!res.valid?' bad':'')} id={'drug-'+m.id}>
   <div className="drug-h"><b>{d?d.name:m.drug}</b><span>{d?groupNames[d.group]:''} · {routeShort(m.route)||'путь не указан'}</span>{m.group==='sedation'&&<button type="button" className="mode" onClick={()=>set({mode:continuous?'intermittent':'continuous',dose:'',unit:continuous?(m.drug==='fentanyl'?'мкг/кг':'мг/кг'):(d?.unit??m.unit),pump:continuous?'':'0.5',volume:continuous?'2':'12',interval:'',infusionHours:continuous?'0.5':''})}>{continuous?'→ периодически':'→ непрерывно'}</button>}<button type="button" className="del" onClick={remove}>отменить</button></div>
   <div className="cells">

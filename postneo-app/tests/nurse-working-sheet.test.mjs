@@ -16,7 +16,7 @@ test('Рабочий лист разделяет инфузии, препара�
 });
 test('Инфузионная строка базы сохраняет видимые компоненты, кальций и заданную длительность',()=>{
  const p=example(),r=calculate(p),sheet=buildWorkingRows(p,r),base=sheet.infusion[0];
- assert.equal(base.volume,'92');assert.equal(base.rate,'≈3,8');
+ assert.equal(base.volume,'92');assert.equal(base.rate,'3,8');
  // Целые и точные десятые не получают лишних нулей.
  assert.ok(base.instruction.startsWith('Глюкоза 10% 47,8 + глюкоза 20% 41,6 + электролиты 2,6 мл'),base.instruction);
  assert.ok(base.instruction.includes('Ca глюконат 10% 2,6 мл (2 мл/кг)'));
@@ -29,7 +29,7 @@ test('Для периодического препарата полный рас
  const p=example();p.medicines[0].stock='100';
  const row=buildWorkingRows(p,calculate(p)).medication[0];
  assert.equal(row.volume,'4');assert.equal(row.preparedVolume,'2');assert.equal(row.rate,'4');
- assert.ok(row.instruction.startsWith('≈48,8 мг на введение'));assert.ok(row.instruction.includes('37,5 мг/кг'));
+ assert.ok(row.instruction.startsWith('48,8 мг на введение'));assert.ok(row.instruction.includes('37,5 мг/кг'));
  for(const text of ['каждые 12 ч','Исх. 100 мг/мл · NaCl 0,9% до 2 мл','в/в (за 30 мин)','08:00, 20:00'])assert.ok(row.instruction.includes(text),text);
  assert.equal(row.instruction.split('\n').length,2);
  assert.equal(row.preparation,undefined);// состав раствора теперь прямо в строке назначения
@@ -76,7 +76,7 @@ test('Нагрузка отдельно сохраняет полный раст
  assert.equal(main.volume,'4');assert.equal(load.volume,'1');assert.equal(load.preparedVolume,'3');assert.equal(load.rate,'6');
  assert.deepEqual(load.timing,['23:50']);assert.equal(load.partial,true);
  assert.ok(load.instruction.startsWith('6,5 мг на нагрузку'));assert.ok(!load.instruction.includes('мг/кг'));assert.ok(load.instruction.includes('Конечный объём 3 мл'));assert.ok(!load.instruction.includes('0,065 мл'));
- assert.ok(load.warning.includes('за сутки 1 мл (≈2,2 мг)'));assert.ok(load.instruction.includes(load.warning));
+ assert.ok(load.warning.includes('за сутки 1 мл (2,2 мг)'));assert.ok(load.instruction.includes(load.warning));
  assert.deepEqual(load.notes,['Источник схемы: '+source.trim()]);assert.ok(!load.instruction.includes(source.trim()));
 });
 test('Короткая рабочая строка сохраняет малый положительный объём рядом с большой нагрузкой',()=>{
@@ -108,7 +108,7 @@ test('Поддерживающие объёмы и смесь не превра�
 test('Рабочее назначение аминокислот печатает остаток после смеси, а не общую цель белка',()=>{
  const p=example();Object.assign(p,{aa:'4',enteralMode:'feeds',formulaId:'nutrilon-pre-0',feedingMl:'5',feedingCount:'8',gir:'3',lowGlucose:'0'});
  const r=calculate(p);assert.equal(r.valid,true);const row=buildWorkingRows(p,r).infusion.find(row=>row.kind==='amino');
- assert.equal(row.volume,'42');assert.equal(row.rate,'≈1,8');
+ assert.equal(row.volume,'42');assert.equal(row.rate,'1,8');
  assert.ok(row.instruction.includes('3,23 г/кг/сут → 4,2 г'),row.instruction);
  assert.ok(!row.instruction.includes('4 г/кг/сут'));
 });
@@ -134,7 +134,7 @@ test('Печать: рецепт основной линии, доза и стр
  assert.equal(base.recipe[0][1],'47,8 мл');assert.equal(base.recipe[3][1],'69 Ед');assert.ok(!base.detail.includes('гепарин'));
  assert.deepEqual(sheet.infusion[1].recipe,[['Аминокислоты 10%','46 мл']]);assert.deepEqual(sheet.infusion[2].recipe,[['Жировая эмульсия 20%','10 мл']]);
  const amp=sheet.medication[0];
- assert.equal(amp.dose,'≈48,8 мг');assert.equal(amp.brief,'37,5 мг/кг · Исх. 100 мг/мл · NaCl 0,9% до 2 мл · в/в (за 30 мин) · каждые 12 ч');assert.equal(amp.courseDay,1);
+ assert.equal(amp.dose,'48,8 мг');assert.equal(amp.brief,'37,5 мг/кг · Исх. 100 мг/мл · NaCl 0,9% до 2 мл · в/в (за 30 мин) · каждые 12 ч');assert.equal(amp.courseDay,1);
  assert.ok(!amp.brief.includes('08:00'));// время введения показывают стрелки в клетках часов
  const net=sheet.medication[1];assert.deepEqual(net.recipe,[['Доза','3,9 мг'],['Раствор','Исх. 25 мг/мл · NaCl 0,9% до 2 мл']]);
  // раствор 10 % отсутствует: нулевой компонент в рецепт не попадает
@@ -171,7 +171,7 @@ test('Без базы в обеих формах остаются отдельн
  assert.ok(r.valid,r.errors.join(' · '));
  const {infusion,medication}=buildWorkingRows(p,r);
  assert.deepEqual(infusion.map(row=>row.kind),['amino']);
- assert.equal(infusion[0].volume,'5');assert.equal(infusion[0].rate,'≈0,2');
+ assert.equal(infusion[0].volume,'5');assert.equal(infusion[0].rate,'0,2');
  assert.equal(medication.length,2);
  assert.ok(!buildNurseRows(p,r).some(row=>row.kind==='base'));
  const full={...p,withoutBase:false,enteralVolume:'254.4',manualDrugMl:'0',medicines:[]};
