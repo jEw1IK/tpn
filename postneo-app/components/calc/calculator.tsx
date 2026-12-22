@@ -41,7 +41,7 @@ export type CalculatorProps={initial:Inputs;initialUi?:Ui;onChange?:(p:Inputs,ui
 /** Лист расчёта. Состояние живёт здесь; кто хранит лист, решает родитель через onChange. */
 export function Calculator({initial,initialUi,onChange,locked=false,signed=false,lockedNote,fixedHeader=false,toolbar,allowNew=true}:CalculatorProps){
  const [ui,setUi]=useState<Ui>(()=>({...defaultUi,...initialUi,fatName:initial.lipidProduct??initialUi?.fatName??defaultUi.fatName}));
- const [p,setP]=useState<Inputs>(()=>signed?initial:energyDraft({...initial,manualDrugMl:initial.manualDrugMl??''},ui.fatName));
+ const [p,setP]=useState<Inputs>(()=>signed?initial:energyDraft({...initial,withoutBase:initial.withoutBase??false,manualDrugMl:initial.manualDrugMl??''},ui.fatName));
  const [notice,setNotice]=useState('');const first=useRef(true);
  const [refOpen,setRefOpen]=useState(false);const [refTab,setRefTab]=useState<RefTab>('fluid');
  const [printOpen,setPrintOpen]=useState(false);const [pop,setPop]=useState(false);const [fill,setFill]=useState('');
@@ -68,6 +68,8 @@ export function Calculator({initial,initialUi,onChange,locked=false,signed=false
  const v=(x:number|null|undefined,d=1)=>f(rs.valid?x:null,d);
  const ml=(x:number|null)=>volumeNumber(rs.valid?x:null);
  const over=fluidExcessMl(r);
+ const noBase=rs.noBase;
+ const baseIssue=r.issues.find(i=>i.field==='withoutBase');
  const printReady=r.valid&&header.valid;
  const softBad=(value:string)=>value.trim()!==''&&!((numeric(value)??0)>0);
  return <div className="app">
@@ -115,7 +117,11 @@ export function Calculator({initial,initialUi,onChange,locked=false,signed=false
       <Stp id="aa" label="Белки" unit="г/кг/сут" step={0.25} value={p.aa} onChange={aa=>update({aa})} bad={r.issues.some(i=>i.field==='aa')}/>
       <Stp id="fat" label="Жиры" unit="г/кг/сут" step={0.25} value={p.fat} onChange={fat=>update({fat})} bad={r.issues.some(i=>i.field==='fat')}/>
      </div>
-     <p className="out">углеводы <b>{v(rs.girTotal,1)}</b> общ. = в/в <b>{v(rs.girIv,1)}</b> + смесь {v(rs.girEnteral,1)} мг/кг/мин · в/в {ml(rs.ivTotal)} мл · глюкоза <b>{v(rs.glucoseGrams,2)} г</b> → {ml(rs.mixVolume)} мл <b>{v(rs.glucosePercent,2)} %</b> · <span className={high?'w':undefined}>{v(rs.mainLinePercent,2)} % в линии</span> · АК <b>{ml(rs.aaMl)} мл</b> · жиры <b>{ml(rs.fatLineMl)} мл</b> · план {volumeNumber(rs.total)} мл/сут</p>
+     <label className="base-option">
+      <input id="withoutBase" type="checkbox" role="switch" aria-label="Без базы" aria-describedby="base-hint" checked={!!p.withoutBase} onChange={event=>update({withoutBase:event.target.checked})}/>
+      <span><b>Без базы</b><span id="base-hint" className="hint">{baseIssue?baseIssue.message:p.withoutBase?'Основной раствор и его гепарин не входят в расчёт.':'Не добавлять основной раствор и его гепарин.'}</span></span>
+     </label>
+     <p className="out">Углеводы · цель <b>{v(rs.girTotal,1)}</b> · в/в <b>{v(rs.girIv,1)}</b> · из смеси {v(rs.girEnteral,1)} мг/кг/мин · в/в {ml(rs.ivTotal)} мл{!noBase&&<> · глюкоза <b>{v(rs.glucoseGrams,2)} г</b> → {ml(rs.mixVolume)} мл <b>{v(rs.glucosePercent,2)} %</b> · <span className={high?'w':undefined}>{v(rs.mainLinePercent,2)} % в линии</span></>} · АК <b>{ml(rs.aaMl)} мл</b> · жиры <b>{ml(rs.fatLineMl)} мл</b> · план {volumeNumber(rs.total)} мл/сут{rs.valid&&!!rs.shortfallMl&&<> · <b className="plan-gap">До плана {ml(rs.shortfallMl)} мл</b></>}</p>
     </Blk>
     <Blk id="ions" title="Электролиты" hint="в основной раствор">
      <div className="grid c3">
@@ -129,7 +135,7 @@ export function Calculator({initial,initialUi,onChange,locked=false,signed=false
       <Inp id="addamel" label="Аддамель Н" unit="мл" value={p.addamel} onChange={addamel=>update({addamel})}/>
       <Inp id="dipeptiven" label="Дипептивен" unit="мл/кг" value={p.dipeptiven} onChange={dipeptiven=>update({dipeptiven})}/>
      </div>
-     <p className="out">в раствор: Ca <b>{ml(rs.caMl)} мл</b> ({f(rs.calciumMmolPerKg,2)} ммоль/кг) · KCl {ml(rs.electrolytes.kclMl)} · NaCl 10 % {ml(rs.electrolytes.nacl10Ml)} · всего <b>{ml(rs.electrolytes.sumMl)} мл</b> · гепарин <b>{rs.valid&&rs.heparinUnits!==null?rs.heparinUnits:'—'} Ед</b></p>
+     <p className="out">в раствор: Ca <b>{ml(rs.caMl)} мл</b> ({f(rs.calciumMmolPerKg,2)} ммоль/кг) · KCl {ml(rs.electrolytes.kclMl)} · NaCl 10 % {ml(rs.electrolytes.nacl10Ml)} · всего <b>{ml(rs.electrolytes.sumMl)} мл</b>{!noBase&&<> · гепарин <b>{rs.valid&&rs.heparinUnits!==null?rs.heparinUnits:'—'} Ед</b></>}</p>
     </Blk>
     <Blk id="solutions" title="Растворы">
      <div className="grid c2">
@@ -137,7 +143,7 @@ export function Calculator({initial,initialUi,onChange,locked=false,signed=false
       <Sel id="fatName" label="Жировая эмульсия" value={ui.fatName} onChange={fatName=>{setUi({...ui,fatName});update({lipidProduct:fatName,fatPercent:FAT.find(x=>x[0]===fatName)?.[1]??p.fatPercent});}} options={FAT.map(x=>[x[0],x[0]] as const)}/>
       <Inp id="aaHours" label="АК за" unit="ч" value={p.aaHours} onChange={aaHours=>update({aaHours})} bad={r.issues.some(i=>i.field==='aaHours')}/>
       <Inp id="fatHours" label="Жиры за" unit="ч" value={p.fatHours} onChange={fatHours=>update({fatHours})} bad={r.issues.some(i=>i.field==='fatHours')}/>
-      <Inp id="heparin" label="Гепарин" unit="Ед/мл" value={p.heparin} onChange={heparin=>update({heparin})}/>
+      {noBase?<Ro label="Гепарин основной линии">Без базы</Ro>:<Inp id="heparin" label="Гепарин" unit="Ед/мл" value={p.heparin} onChange={heparin=>update({heparin})}/>}
       <Inp id="insulin" label="Инсулин" unit="Ед/кг/ч" value={p.insulin} onChange={insulin=>update({insulin})}/>
       <Sel id="carrier" label="Проводниковый р-р" value={p.carrier||'none'} onChange={carrier=>update({carrier})} options={[['none','Нет'],...carriers.map(x=>[x,x] as const)]}/>
       <Inp id="carrierMl" label="Проводник" unit="мл" value={p.carrierMl} onChange={carrierMl=>update({carrierMl})}/>
@@ -191,7 +197,7 @@ export function Calculator({initial,initialUi,onChange,locked=false,signed=false
   <a className="mbar" href="#side">{r.valid?<><b>{volumeNumber(r.allFluid)} мл/сут</b> · {f(r.receivedPerKg,1)} мл/кг{over>0&&<span>+{volumeNumber(over)} мл к плану</span>}</>:'Неполный расчёт'}<span>↓</span></a>
   <ReferenceDrawer open={refOpen} tab={refTab} onTab={setRefTab} onClose={()=>setRefOpen(false)} p={p}/>
   <Dialog open={printOpen} onOpenChange={setPrintOpen}><DialogContent className="print-preview" showCloseButton={false}>
-   <div className="print-preview-head"><div><DialogTitle>Печатный лист</DialogTitle><DialogDescription>{printReady?('Получит за сутки '+volumeNumber(r.allFluid)+' мл'+(over>0?' · на '+volumeNumber(over)+' мл выше плана. Сверьте назначения.':'')):!header.valid?'Заполните шапку: '+header.issues.map(i=>i.message).join('; '):'Расчёт неполный: '+r.errors.join('; ')}</DialogDescription></div><Button variant="ghost" size="icon" onClick={()=>setPrintOpen(false)} aria-label="Закрыть"><X size={18}/></Button></div>
+   <div className="print-preview-head"><div><DialogTitle>Печатный лист</DialogTitle><DialogDescription>{printReady?('Получит за сутки '+volumeNumber(r.allFluid)+' мл'+(r.shortfallMl?' · До плана '+volumeNumber(r.shortfallMl)+' мл':'')+(over>0?' · на '+volumeNumber(over)+' мл выше плана. Сверьте назначения.':'')):!header.valid?'Заполните шапку: '+header.issues.map(i=>i.message).join('; '):'Расчёт неполный: '+r.errors.join('; ')}</DialogDescription></div><Button variant="ghost" size="icon" onClick={()=>setPrintOpen(false)} aria-label="Закрыть"><X size={18}/></Button></div>
    <div className="print-preview-body"><NurseSheet p={p} r={r} header={header}/></div>
    <div className="print-preview-actions"><Button variant="outline" onClick={()=>setPrintOpen(false)}>Вернуться к листу</Button><Button disabled={!printReady} onClick={()=>window.print()}><Printer size={16}/>Печать / PDF</Button></div>
   </DialogContent></Dialog>

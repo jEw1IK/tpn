@@ -102,7 +102,9 @@ export function NurseSheet({p,r,header}:{p:Inputs;r:Result;header:PatientHeader}
   ['Получит за сутки',<>{ml(r.allFluid)} мл <small>{show(r.receivedPerKg,1)} мл/кг</small></>],
   ['В/в',<>{ml(r.ivTotal)} мл <small>{byWeight(r.ivTotal)} мл/кг</small></>],
   ['Энтерально',<>{ml(enteralTotal)} мл <small>{byWeight(enteralTotal)} мл/кг</small></>],
-  ['Основной раствор',<>{ml(r.base)} мл <small>{show(r.mainLinePercent,2)} %</small></>],
+  r.valid&&r.noBase
+   ?['Без базы',r.shortfallMl?<small>До плана {ml(r.shortfallMl)} мл</small>:<>0 мл</>]
+   :['Основной раствор',<>{ml(r.base)} мл <small>{show(r.mainLinePercent,2)} %</small></>],
   ['Глюкоза общ. / в/в',<>{f(numeric(p.gir),1)} / {show(r.girIv,1)} <small>мг/кг/мин · {show(r.glucoseGrams,2)} г</small></>],
   ['Белок всего · АК в/в',<>{show(r.proteinPlan.achievedPerKg,1)} · {show(r.proteinPlan.requiredIvPerKg,1)} <small>г/кг</small></>],
   ['Жиры в/в',<>{show(kg&&r.fatGrams!==null?r.fatGrams/kg:null,1)} <small>г/кг · {show(r.fatGrams,2)} г</small></>],

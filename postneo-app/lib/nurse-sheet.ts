@@ -1,5 +1,5 @@
 import {preparationDisplay} from './medicine-display.ts';
-import {formatNumber,formatConcentration,medicineNumber,rateNumber,volumeNumber,doseNumber} from './format.ts';
+import {formatNumber,formatConcentration,medicineNumber,rateNumber,volumeNumber,formatDose} from './format.ts';
 import {formatDate,nextDate} from './patient-header.ts';
 import {calculateMedicine,clock,enteredMinutes,firstOffset,hoursLabel,numeric,scheduleDay,trophicThresholdMlPerKg,type Group,type Inputs,type Medicine,type MedResult,type Result} from './tpn.ts';
 import {feedingHours,routeShort} from './directory.ts';
@@ -69,7 +69,7 @@ function medicineDetails(m:Medicine,med:MedResult|undefined,ready:boolean,start:
  }
  const unitLabel=med?.doseLabel||'мг';const minutes=med?.minutes??enteredMinutes(m.infusionHours,m.minutes);
  const details=[
-  `${entered(m.dose)} ${m.unit} → ${periodic?doseNumber(ready?med?.doseAmount:null,unitLabel):show(med?.amountMg)} ${periodic?unitLabel:'мг'} ${periodic?'на введение':'в шприце'}; ${routeShort(m.route)||'путь не указан'}; ${periodic?`каждые ${entered(m.interval)} ч${minutes!==null&&minutes>0?`, за ${hoursLabel(minutes)}`:''}`:`инфузия ${entered(m.hours)} ч`}.`,
+  `${entered(m.dose)} ${m.unit} → ${periodic?formatDose(ready?med?.doseAmount:null,unitLabel,!m.unit.endsWith('/кг')):formatDose(ready?med?.amountMg:null,'мг',m.method==='amount')} ${periodic?'на введение':'в шприце'}; ${routeShort(m.route)||'путь не указан'}; ${periodic?`каждые ${entered(m.interval)} ч${minutes!==null&&minutes>0?`, за ${hoursLabel(minutes)}`:''}`:`инфузия ${entered(m.hours)} ч`}.`,
   med&&!med.intravenous?`Путь вне вены: объём в жидкость суток не входит${m.volume.trim()?`; разведение ${entered(m.volume)} мл`:''}.`:!m.volume.trim()&&med?.stockMl!=null?'Без разведения.':`Раствор ${entered(m.volume)} мл${med?.concentration!=null&&ready?`, ${formatConcentration(med.concentration)}`:''}; ${m.diluent.trim()||'растворитель не задан'}.`,
  ];
  const display=ready&&med?preparationDisplay(m,med):null;
@@ -79,7 +79,7 @@ function medicineDetails(m:Medicine,med:MedResult|undefined,ready:boolean,start:
  }else details.push('Исходная концентрация не задана; разведение не рассчитано.');
  if(periodic){
   if(ready&&med){
-   details.push(`Введения: ${med.times.map(t=>eventTime(t,start,date)).join(' · ')||'—'}; в сутки ${show(med.amountMg)} мг.`);
+   details.push(`Введения: ${med.times.map(t=>eventTime(t,start,date)).join(' · ')||'—'}; в сутки ${formatDose(med.amountMg)}.`);
    const partial=med.minutes!==null?med.times.filter(t=>t+med.minutes!>1440):[];
    if(partial.length)details.push(`С ${partial.map(t=>eventTime(t,start,date)).join(' · ')} введение продолжается за границей суток; учтена только часть до их окончания.`);
   }else details.push(`Введения не рассчитаны; первое ${validTime(m.first)?m.first:'—'}; в сутки — мг.`);
@@ -96,13 +96,13 @@ export function buildNurseRows(p:Inputs,r:Result):NurseRow[]{
  const ml=(value:number|null|undefined)=>volumeNumber(ready?value:null);
  const make=(row:Omit<NurseRow,'marks'>):NurseRow=>({...row,marks:cells()});
  const rows:NurseRow[]=[
-  make({id:'base',kind:'base',label:'Основная линия: глюкоза + электролиты',volume:ml(r.base),rate:rateNumber(ready?r.baseRate:null),details:[
+  ...(ready&&r.noBase?[]:[make({id:'base',kind:'base',label:ready&&r.glucoseGrams===0?'Основной раствор':'Основная линия: глюкоза + электролиты',volume:ml(r.base),rate:rateNumber(ready?r.baseRate:null),details:[
    `${lowSolutionLabel(p)}: ${ml(r.lowMl)} мл; глюкоза ${entered(p.highGlucose)}%: ${ml(r.highMl)} мл.`,
    `Глюконат кальция 10 %: ${entered(p.calciumMlPerKg)} мл/кг/сут → ${ml(r.caMl)} мл; по ${entered(p.calciumContent)} ммоль/мл это ${show(r.calciumMmol)} ммоль (${show(r.calciumMmolPerKg,2)} ммоль/кг).`,
    ...electrolyteLines(p,r,ml),
    `Углеводная нагрузка ${show(r.girTotal)} мг/кг/мин общая: в/в ${show(r.girIv)}${r.enteralSubtracted.carbohydrateG?`, из смеси ${show(r.girEnteral)}`:''}. Глюкоза в/в за сутки: ${show(r.glucoseGrams)} г${r.enteralSubtracted.carbohydrateG?` (общая ${show(r.glucoseTotal)} г минус ${show(r.enteralSubtracted.carbohydrateG)} г из смеси)`:''}; концентрация ${show(r.glucosePercent)}% в растворе глюкозы, ${show(r.mainLinePercent)}% во всей линии.`,
    `Вводить за ${entered(p.baseHours)} ч; GIR за время введения ${show(r.actualGir)} мг/кг/мин. Гепарин ${entered(p.heparin)} Ед/мл → ${ready&&r.heparinUnits!==null?r.heparinUnits:'—'} Ед на линию с аминокислотами.`,
-  ]}),
+  ]})]),
   make({id:'amino',kind:'amino',label:ready&&r.aaMl===0?'Аминокислоты в/в · не требуются':`Аминокислоты ${entered(p.aaPercent)}%`,volume:ml(r.aaMl),rate:ready&&r.aaMl===0?'—':rateNumber(ready?r.aaRate:null),details:ready&&r.aaMl===0?[
    'Дополнительные аминокислоты в/в не требуются: общая цель белка покрыта другими источниками.',
   ]:[
@@ -137,16 +137,16 @@ export function buildNurseRows(p:Inputs,r:Result):NurseRow[]{
   // Read maintenance directly: subtracting a large load from the rounded total can erase a small positive volume.
   const maintenance=medicationReady?calculateMedicine({...m,loading:false},r.kgToday??NaN,p.start,p.sheetDate):undefined;
   rows.push(make({id:m.id,kind:'medicine',label:med?.name||m.drug,medicineId:m.id,group:m.group,
-   details:medicineDetails(m,med,medicationReady,p.start,p.sheetDate),volume:volumeNumber(medicationReady?(med?.kind==='blood'?med.volume:maintenance?.valid?maintenance.fluidVolume:null):null),rate:rateNumber(medicationReady?med?.rate:null)}));
+   details:medicineDetails(m,med,medicationReady,p.start,p.sheetDate),volume:volumeNumber(medicationReady?(med?.kind==='blood'?med.volume:maintenance?.valid?maintenance.fluidVolume:null):null),rate:rateNumber(medicationReady?med?.rate:null,m.mode==='continuous'&&m.method==='rate')}));
   if(m.loading){
-   const loadShow=(value:number|null|undefined)=>medicineNumber(medicationReady?value:null);
+   const loadShow=(value:number|null|undefined)=>formatDose(medicationReady?value:null);
    const source=m.loadingSource.trim();
    rows.push(make({id:m.id+'-loading',kind:'loading',label:(med?.name||m.drug)+' · нагрузка',medicineId:m.id,group:m.group,
     volume:volumeNumber(medicationReady?med?.loadingDeliveredVolume:null),rate:rateNumber(medicationReady?med?.loadingRate:null),details:[
-     `${entered(m.loadingDose)} ${m.unit.startsWith('мкг')?'мкг/кг':'мг/кг'} → ${loadShow(med?.loadingMg)} мг; ${m.route.trim()||'путь не указан'}.`,
+     `${entered(m.loadingDose)} ${m.unit.startsWith('мкг')?'мкг/кг':'мг/кг'} → ${loadShow(med?.loadingMg)}; ${m.route.trim()||'путь не указан'}.`,
      `Полный объём нагрузки ${entered(m.loadingVolume)} мл; вводить за ${hoursLabel(enteredMinutes(m.loadingHours,m.loadingMinutes))}. Начало: ${eventTime(firstOffset(m.loadingFirst,p.start),p.start,p.sheetDate)}.`,
      `Растворитель: ${m.diluent.trim()||'не задан'}; исходная концентрация ${m.stock.trim()?entered(m.stock)+' мг/мл':'не задана'}.`,
-     `В эти сутки поступает ${loadShow(med?.loadingDeliveredMg)} мг и ${volumeNumber(medicationReady?med?.loadingDeliveredVolume:null)} мл. Остаток после конца суток не включён в эту строку.`,
+     `В эти сутки поступает ${loadShow(med?.loadingDeliveredMg)} и ${volumeNumber(medicationReady?med?.loadingDeliveredVolume:null)} мл. Остаток после конца суток не включён в эту строку.`,
      source?'Источник схемы — в примечании к нагрузке.':'Источник схемы не задан.',
     ],notes:source?[`Источник схемы: ${source}`]:undefined}));
   }

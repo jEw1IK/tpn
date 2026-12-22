@@ -49,7 +49,7 @@ export function SheetEditor({patientId,date,role}:{patientId:number;date:string;
    if(!v.key)throw new Error('Ключ отделения закрыт');
    const p=d.patient;
    // шапка листа принадлежит карточке: фамилия, номер и дата рождения из листа не правятся
-   const fixed:Inputs={...energyDraft(data.p,data.ui.fatName),drugFluid:'included',surname:p.surname,historyNumber:p.historyNumber,birthDate:p.birthDate,sheetDate:date,sex:p.sex};
+   const fixed:Inputs={...energyDraft(data.p,data.ui.fatName),withoutBase:data.p.withoutBase??false,drugFluid:'included',surname:p.surname,historyNumber:p.historyNumber,birthDate:p.birthDate,sheetDate:date,sex:p.sex};
    const w=weightFromSheet(fixed);
    await api('/api/patients/'+patientId+'/sheets/'+date,{method:'PUT',json:{enc:await sealSheet(v.key,{inputs:fixed,ui:data.ui}),valid:summarize(fixed).valid,weight:w?{date:w.date,enc:await sealWeight(v.key,w.grams)}:undefined}});
    stored.current={inputs:fixed,ui:data.ui};
@@ -71,7 +71,7 @@ export function SheetEditor({patientId,date,role}:{patientId:number;date:string;
     const inputs={...stored.current.inputs,manualDrugMl:stored.current.inputs.manualDrugMl??''};
     if(!summarize(inputs).valid)throw new Error('Проверьте поля листа и объём в/в препаратов перед подписью.');
    }
-   if(action==='sign'&&stored.current&&(stored.current.inputs.drugFluid==='extra'||stored.current.inputs.manualDrugMl===undefined||stored.current.inputs.energyVersion!==energyVersion||!stored.current.inputs.lipidProduct)){
+   if(action==='sign'&&stored.current&&(stored.current.inputs.drugFluid==='extra'||stored.current.inputs.withoutBase===undefined||stored.current.inputs.manualDrugMl===undefined||stored.current.inputs.energyVersion!==energyVersion||!stored.current.inputs.lipidProduct)){
     const ui={...defaultUi,...(stored.current.ui as Partial<Ui>),fatName:stored.current.inputs.lipidProduct??stored.current.ui?.fatName??defaultUi.fatName};
     latest.current={p:{...energyDraft(stored.current.inputs,ui.fatName),manualDrugMl:stored.current.inputs.manualDrugMl??''},ui};
     await flush();

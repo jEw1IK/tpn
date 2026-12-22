@@ -19,7 +19,8 @@ function result(p,opts){
  near(r.base,r.mixVolume+r.fluidPlan.additions);
  near(r.ivTotal,r.base+r.aaMl+r.fatLineMl+r.drugMl+r.flush+r.other);
  near(r.allFluid,r.ivTotal+r.enteralMl+r.enteralExtraFluid);
- near(r.allFluid,r.total+r.overshootMl+(r.drugsOnTop?r.drugMl:0));
+ near(r.allFluid,r.total+r.overshootMl-r.shortfallMl+(r.drugsOnTop?r.drugMl:0));
+ if(!p.withoutBase)near(r.shortfallMl,0);
  near(r.lowMl+r.highMl,r.mixVolume);
  return r;
 }
@@ -98,4 +99,75 @@ test('Для неполных назначений подсказка недос
  const r=result(p);near(r.estimatedDrugMl,20);near(r.base,67);
  p.medicines[0].dose='';const bad=calculate(p);
  assert.equal(bad.estimatedDrugMl,null);assert.equal(bad.valid,false);
+});
+
+const noBaseSample=()=>sample({
+ weight:'1590',weightToday:'1605',fluid:'160',enteralMode:'daily',enteralVolume:'167',aa:'3',fat:'0',gir:'6',
+ lowSolution:'nacl',manualDrugMl:'10',medicines:[
+  {...newMedicine('analeptic-kofein-benzoat-na-20','caffeine'),route:'в/в',volume:'2',interval:'24',dose:'5',first:'13:00'},
+  ...example().medicines,
+ ],
+});
+function checkNoBase(r){
+ assert.equal(r.noBase,true);
+ for(const key of ['base','baseRate','glucoseGrams','actualGir','mixVolume','lowMl','highMl','heparinUnits'])assert.equal(r[key],0,key);
+ near(r.sodium.lineMmol,0);
+}
+test('Без базы сохраняет Аминовен и лекарства, показывает 182 из 254,4 мл и остаток 72,4 мл',()=>{
+ const p=noBaseSample();
+ assert.equal(p.withoutBase,false);
+ const ordinary=result(p);
+ assert.equal(ordinary.noBase,false);
+ near(ordinary.total,254.4);near(ordinary.base,72.4);near(ordinary.heparinUnits,39);near(ordinary.sodium.lineMmol,72.4*0.154);
+ p.withoutBase=true;
+ const before=structuredClone(p);
+ for(const signed of [false,true]){
+  const r=result(p,{signed});checkNoBase(r);
+  near(r.total,254.4);near(r.enteralMl,167);near(r.aaMl,5);near(r.aaRate,5/24);near(r.drugMl,10);near(r.estimatedDrugMl,10);
+  near(r.ivTotal,15);near(r.allFluid,182);near(r.receivedPerKg,182/1.605);near(r.shortfallMl,72.4);near(r.overshootMl,0);
+  near(r.sodium.totalMmol,ordinary.sodium.diluentMmol);assert.ok(r.sodium.totalMmol>0);
+  assert.deepEqual(r.medicines,ordinary.medicines);near(summarize(p,signed).total,182);
+ }
+ assert.deepEqual(p,before);assert.deepEqual(result({...p,withoutBase:false}),ordinary);
+});
+test('Полный энтеральный объём автоматически убирает базу и гепарин, превышение учитывается отдельно',()=>{
+ const p=sample({weight:'1000',fluid:'100',enteralMode:'daily',enteralVolume:'100',aa:'0',fat:'0',medicines:[]});
+ const full=result(p);checkNoBase(full);near(full.ivTotal,0);near(full.allFluid,100);near(full.overshootMl,0);
+ const extra=result({...p,enteralVolume:'95',enteralExtraFluid:'5'});checkNoBase(extra);near(extra.allFluid,100);
+ const withAmino={...p,aa:'3.1'};
+ for(const patch of [{withoutBase:true},{withoutBase:false,heparin:'0'}]){
+  const r=result({...withAmino,...patch},{signed:true});checkNoBase(r);
+  near(r.aaMl,5);near(r.allFluid,105);near(r.overshootMl,5);near(r.shortfallMl,0);
+ }
+ delete withAmino.withoutBase;
+ const legacy=result(withAmino,{signed:true});
+ near(legacy.heparinUnits,3);assert.equal(legacy.noBase,false);
+ for(const withoutBase of [undefined,false]){
+  const auto=result({...withAmino,withoutBase});
+  near(auto.base,0);near(auto.heparinUnits,3);near(auto.allFluid,105);
+ }
+});
+test('Без базы не отменяет в/в глюкозу, электролиты, добавки или проводник, конфликт делает лист невалидным',()=>{
+ for(const patch of [{gir:'8'},{calciumMlPerKg:'1'},{kcl:'0.01'},{nacl09:'0.01'},{soluvit:'0.1'},{carrier:'NaCl 0,9%',carrierMl:'2'}]){
+  const p={...noBaseSample(),...patch,withoutBase:true},before=structuredClone(p);
+  const r=calculate(p),standard=result({...p,withoutBase:false});
+  assert.equal(r.valid,false);assert.equal(r.noBase,false);assert.ok(r.issues.some(i=>i.field==='withoutBase'));
+  near(r.base,standard.base);near(r.glucoseGrams,standard.glucoseGrams);near(r.fluidPlan.additions,standard.fluidPlan.additions);
+  assert.deepEqual(p,before);
+ }
+});
+test('Без основной линии её настройки не нужны. Неизвестный объём препаратов не считается нулём',()=>{
+ const p={...noBaseSample(),withoutBase:true,baseHours:'',lowSolution:'glucose',lowGlucose:'',highGlucose:'',heparin:''};
+ checkNoBase(result(p));
+ const incomplete=calculate({...p,manualDrugMl:''});
+ assert.equal(incomplete.valid,false);assert.equal(incomplete.allFluid,null);assert.ok(incomplete.issues.some(i=>i.field==='manualDrugMl'));
+});
+test('Полное энтеральное питание не отменяет назначенные компоненты основной линии',()=>{
+ const p=sample({weight:'1000',fluid:'100',enteralMode:'daily',enteralVolume:'100',aa:'0',fat:'0',medicines:[]});
+ for(const patch of [{gir:'7'},{nacl10:'1'}]){
+  const r=result({...p,...patch});
+  assert.equal(r.noBase,false);assert.ok(r.base>0);near(r.overshootMl,r.base);near(r.shortfallMl,0);
+  const conflict=calculate({...p,...patch,withoutBase:true});
+  assert.equal(conflict.valid,false);assert.ok(conflict.issues.some(i=>i.field==='withoutBase'));
+ }
 });

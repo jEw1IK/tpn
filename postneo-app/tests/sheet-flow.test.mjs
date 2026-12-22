@@ -42,3 +42,10 @@ test('взвешивание из листа: вес сегодня на дат�
  assert.deepEqual(weightFromSheet({...freshSheet(),sheetDate:'2026-10-18',weightToday:'1420'}),{date:'2026-10-18',grams:1420});
  assert.equal(weightFromSheet({...freshSheet(),sheetDate:'2026-10-18',weightToday:'0'}),null);
 });
+
+test('Без базы переносится вместе с листом, новый лист другого пациента начинается в обычном режиме',()=>{
+ const next=nextSheetInputs({patient,date:'2026-10-19',previous:{...freshSheet(),withoutBase:true,manualDrugMl:'10'},weights:[]});
+ assert.equal(next.withoutBase,true);
+ assert.equal(next.manualDrugMl,'');
+ assert.equal(freshSheet().withoutBase,false);
+});

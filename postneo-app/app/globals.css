@@ -310,6 +310,15 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--ring);outline-offse
 .stp input:focus{outline:0}
 .out{font-size:12.5px;color:var(--mute);line-height:1.55;font-variant-numeric:tabular-nums}
 .out b{color:var(--fg);font-weight:600}
+.out .plan-gap{white-space:nowrap}
+.base-option{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.base-option .hint{display:block;line-height:1.35}
+.base-option input{appearance:none;flex:none;width:38px;height:22px;border-radius:20px;background:var(--line2);padding:3px;cursor:inherit}
+.base-option input::before{content:'';display:block;width:16px;height:16px;border-radius:50%;background:var(--field)}
+.base-option input:checked{background:var(--acc)}
+.base-option input:checked::before{transform:translateX(16px)}
+.base-option:has(input:disabled){cursor:default}
+@media (forced-colors:active){.base-option input{appearance:auto}.base-option input::before{display:none}}
 .out .w{color:var(--warn)}
 .feeds{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
 .feed-extra{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}

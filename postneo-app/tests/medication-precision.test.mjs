@@ -1,5 +1,5 @@
 import {preparationDisplay} from '../lib/medicine-display.ts';
-import {volumeNumber,doseNumber,medicineNumber,rateNumber} from '../lib/format.ts';
+import {volumeNumber,doseNumber,medicineNumber,rateNumber,formatDose,formatConcentration} from '../lib/format.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calculate,example,newMedicine} from '../lib/tpn.ts';
@@ -33,13 +33,13 @@ test('Печать • бензоат 200 мг/мл в/в сохраняет ф�
  const {med,row,detail}=sheet('analeptic-kofein-benzoat-na-20',{route:'в/в'});
  near(med.doseMg,6.735);near(med.stockMl,0.033675);near(med.solventMl,1.966325);
  assert.match(row.label,/бензоат.*200\s*мг\/мл/i);
- assert.equal(row.dose,'6,735 мг');
+ assert.equal(row.dose,'≈6,7 мг');
  assert.match(row.brief,/Конечный объём 2 мл/);
  assert.doesNotMatch(row.brief,/проверь|сверить|набирать|предупреждение|0,1 мл/i);
  assert.match(row.brief,/NaCl 0,9%/);
  assert.doesNotMatch(row.brief,/0,03(?:3675)?\s*мл/);
  assert.doesNotMatch(detail.details.join(' '),/0,03\s*мл/);
- assert.match(detail.details.join(' '),/6,735\s*мг/);
+ assert.match(detail.details.join(' '),/≈6,7\s*мг/);
  assert.equal(row.volume,'2');
 });
 
@@ -47,7 +47,7 @@ test('Печать • цитрат 20 мг/мл остаётся отдельн
  const {med,row}=sheet('ph-caffeine-citrate',{route:'в/в (за 30 мин)'});
  near(med.doseMg,6.735);near(med.stockMl,0.33675);
  assert.match(row.label,/цитрат.*20\s*мг\/мл/i);
- assert.equal(row.dose,'6,735 мг');
+ assert.equal(row.dose,'≈6,7 мг');
  assert.match(row.brief,/Исх. 20 мг\/мл · NaCl 0,9% до 2 мл/);
  assert.doesNotMatch(row.brief,/0,3\d*\s*мл/);
  assert.doesNotMatch(row.brief,small);
@@ -57,7 +57,7 @@ test('Печать • цитрат 20 мг/мл остаётся отдельн
 test('Печать • разовая доза и суточный объём неразведённого препарата используют массу сегодня',()=>{
  const {med,row}=sheet('antifungal-flukonazol',{dose:'3',volume:''},'1390');
  near(med.doseMg,4.17);near(med.stockMl,2.085);near(med.fluidVolume,2.085);
- assert.equal(row.dose,'4,17 мг');assert.equal(row.volume,'≈2,1');assert.equal(row.preparedVolume,'≈2,1');
+ assert.equal(row.dose,'≈4,2 мг');assert.equal(row.volume,'≈2,1');assert.equal(row.preparedVolume,'≈2,1');
  assert.doesNotMatch(row.brief,/2,085\s*мл/);assert.match(row.brief,/без разведения/i);
 });
 
@@ -74,7 +74,7 @@ test('Печать • для малого объёма нагрузки выв�
   loadingFirst:'09:00',loadingHours:'0.5',loadingVolume:'1',loadingSource:'Тест формата'});
  near(med.loadingMg,6.735);near(med.fluidVolume,3);
  assert.doesNotMatch(row.brief,small);assert.equal(row.volume,'2');
- assert.equal(load.dose,'6,735 мг');assert.match(load.brief,/Конечный объём 1 мл/);assert.doesNotMatch(load.brief,/0,06735|сверить|предупреждение/i);
+ assert.equal(load.dose,'≈6,7 мг');assert.match(load.brief,/5 мг\/кг/);assert.match(load.brief,/Конечный объём 1 мл/);assert.doesNotMatch(load.brief,/0,06735|сверить|предупреждение/i);
  assert.equal(load.volume,'1');assert.equal(loadDetail.volume,'1');
  assert.equal(load.rate,'2');assert.deepEqual(load.timing,['09:00']);
 });
@@ -100,7 +100,7 @@ test('Печать • граница 0,1 мл, десятичная запят�
  assert.match(below.row.brief,/Конечный объём 2 мл/);
  assert.doesNotMatch(below.row.brief,/0,0999 мл/);
  const changed=sheet('ampsul',{dose:'9,99',stock:'10'},'1000');
- assert.equal(changed.row.dose,'9,99 мг');
+ assert.equal(changed.row.dose,'≈10 мг');
  assert.match(changed.row.brief,/Исх. 10 мг\/мл · NaCl 0,9% до 2 мл/);
  assert.doesNotMatch(changed.row.brief,/0,999 мл|1 мл из/);
 });
@@ -117,7 +117,7 @@ test('Расчёт • карточка хранит точный объём б�
  assert.equal(info.small,true);
 });
 
-test('Объёмы • не более десятых, без потери малых значений и без округления доз или помпы',()=>{
+test('Объёмы • не более десятых, без потери малых значений и с точной настройкой помпы',()=>{
  for(const [input,expected] of [
   [null,'—'],[undefined,'—'],[NaN,'—'],[Infinity,'—'],[-1,'—'],[0,'0'],
   [1e-8,'< 0,1'],[0.033675,'< 0,1'],[0.0999,'< 0,1'],[0.1,'0,1'],
@@ -125,7 +125,7 @@ test('Объёмы • не более десятых, без потери ма�
   [0.33675,'≈0,3'],[0.4875,'≈0,5'],[2.0205,'≈2'],[2.085,'≈2,1'],[12,'12'],
  ])assert.equal(volumeNumber(input),expected,String(input));
  assert.equal(doseNumber(0.4875,'мл'),'≈0,5');
- assert.equal(doseNumber(0.4875,'мг'),'0,4875');
+ assert.equal(doseNumber(0.4875,'мг'),'≈0,5');
  assert.equal(medicineNumber(0.033675),'0,033675');
  assert.equal(rateNumber(0.25),'0,25');
 });
@@ -136,7 +136,7 @@ test('Карточка • флуконазол при массе 1347 г, на 
  const info=preparationDisplay({...newMedicine('antifungal-flukonazol','test'),...changes},med);
  near(med.stockMl,2.0205);near(med.solventMl,0.0795);
  assert.equal(info.math,'Расчёт при 2 мг/мл · ≈2 мл');
- assert.equal(row.dose,'4,041 мг');assert.match(row.brief,/до 2,1 мл/);
+ assert.equal(row.dose,'≈4 мг');assert.match(row.brief,/до 2,1 мл/);
  assert.doesNotMatch(JSON.stringify([row,detail]),/2,0205 мл|0,0795 мл|≈2 мл из/);
 });
 
@@ -177,4 +177,40 @@ test('Печать • назначение в мл/кг не заменяетс
  near(med.doseAmount,0.1347);
  assert.equal(row.dose,'0,1 мл/кг');
  assert.match(row.instruction,/0,1 мл\/кг на введение/);
+});
+
+test('Один знак в карточке и на печати, расчёт по массе сегодня сохраняет точность',()=>{
+ for(const [drug,dose,amount,shown,concentration] of [
+  ['analeptic-kofein-benzoat-na-20','5',8.025,'≈8 мг','≈4 мг/мл'],
+  ['ampsul','37.5',60.1875,'≈60,2 мг','≈30,1 мг/мл'],
+  ['netil','3',4.815,'≈4,8 мг','≈2,4 мг/мл'],
+ ]){
+  const {med,row,detail}=sheet(drug,{dose,volume:'2',route:'в/в'},'1605');
+  near(med.doseAmount,amount);near(med.concentration,amount/2);
+  assert.equal(formatDose(med.doseAmount,med.doseLabel),shown);
+  assert.equal(formatConcentration(med.concentration),concentration);
+  assert.equal(row.dose,shown);
+  assert.ok(row.brief.includes(dose.replace('.',',')+' мг/кг'));
+  assert.ok(detail.details.join(' ').includes(concentration));
+  assert.doesNotMatch(row.instruction,/\d+,\d{2,} мг/);
+ }
+});
+
+test('Малые количества и введённые параметры не подменяются округлённым значением',()=>{
+ assert.equal(formatDose(0.01235),'≈12,4 мкг');
+ assert.equal(formatConcentration(0.0005),'0,5 мкг/мл');
+ assert.equal(formatDose(0.123,'мг',true),'0,123 мг');
+ assert.equal(formatDose(0.098),'98 мкг');
+ assert.equal(formatDose(0.098,'мкг'),'0,098 мкг');
+ assert.equal(formatConcentration(0.098),'98 мкг/мл');
+ assert.equal(formatDose(0.6),'0,6 мг');
+ assert.equal(formatDose(23.05),'≈23,1 мг');
+ assert.equal(rateNumber(72.4/24),'≈3');
+ assert.equal(rateNumber(5/24),'≈0,2');
+ assert.equal(rateNumber(1.23,true),'1,23');
+ assert.equal(rateNumber(0.05),'0,05');
+ assert.equal(rateNumber(0.25),'0,25');
+ const {row}=sheet('dopamine',{volume:'12',pump:'1.23',hours:'12'});
+ assert.equal(row.rate,'1,23');
+ assert.match(row.brief,/1,23 мл\/ч/);
 });

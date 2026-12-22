@@ -25,6 +25,8 @@ export type Inputs = {weight:string; day:string; gestation:string; fluid:string;
  drugFluid:'included'|'extra';
  // Undefined only on legacy sheets. Empty requires entry when IV drugs are planned.
  manualDrugMl?:string;
+ /** Omit the unassigned remainder of the fluid target. Absent on legacy signed sheets. */
+ withoutBase?:boolean;
  /** Signed sheets without a version retain their original energy calculation. */
  energyVersion?:typeof energyVersion; lipidProduct?:string;
  enteralMode:'perKg'|'daily'|'feeds'|'feeds8'; formulaId:string; enteralVolume:string; feedingMl:string; feedingCount:string;
@@ -53,7 +55,7 @@ export function example():Inputs {
  const a=newMedicine('ampsul','example-amp');Object.assign(a,{dose:'37.5',interval:'12',route:'в/в (за 30 мин)',volume:'2',first:'08:00'});
  const n=newMedicine('netil','example-net');Object.assign(n,{dose:'3',interval:'12',route:'в/в (за 30 мин)',volume:'2',first:'09:00'});
  return {surname:'Тестовый',historyNumber:'УЧ-001',birthDate:'2026-10-04',sheetDate:'2026-10-06',sex:'male',hospitalDay:'3',gestationDays:'0',pcvMode:'auto',pcvWeeks:'',pcvDays:'',weight:'1300',day:'3',gestation:'30',fluid:'120',
- weightToday:'',weightYesterday:'',birthWeight:'',trophicRule:'kr',drugFluid:'included',
+ weightToday:'',weightYesterday:'',birthWeight:'',trophicRule:'kr',drugFluid:'included',withoutBase:false,
  enteral:'0',enteralMode:'perKg',formulaId:'none',enteralVolume:'0',feedingMl:'0',feedingCount:'8',feeds:emptyFeeds(),feedingRoute:'',extraFeeds:[],other:'0',flush:'0',enteralExtraFluid:'',
  aa:'3.5',aaPercent:'10',aaHours:'24',aaPause:'off',fat:'1.5',fatPercent:'20',fatHours:'24',gir:'7',baseHours:'24',calciumMlPerKg:'2',calciumContent:'0.225',
  kcl:'0',kclMmolPerMl:'0.56',nacl10:'0',nacl10MmolPerMl:'1.7',nacl09:'0',nacl09MmolPerMl:'0.15',magnesium:'0',soluvit:'0',vitalipid:'0',addamel:'0',dipeptiven:'0',heparin:'0.5',insulin:'0',carrier:'none',carrierMl:'0',
@@ -476,7 +478,7 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
  const ah=aaGrams!==null&&aaGrams>0?get('aaHours','Время аминокислот: больше 0 и не более 24 ч',true,24):null;
  // Пустое поле жиров значит «жиры не назначены»: считаем как 0, ошибка только у непустого, но неверного значения.
  const fat=String(p.fat??'').trim()===''?0:get('fat','Укажите дозу жиров'),fp=get('fatPercent','Проверьте концентрацию жиров',true,100),fh=get('fatHours','Время жиров: больше 0 и не более 24 ч',true,24);
- const gir=get('gir','Укажите дозу глюкозы'),bh=get('baseHours','Время базы: больше 0 и не более 24 ч',true,24);
+ const gir=get('gir','Укажите дозу глюкозы');
  const caPerKg=get('calciumMlPerKg','Глюконат кальция 10 %: мл/кг/сут, число от 0'),cc=get('calciumContent','Укажите содержание кальция в растворе',true);
  // КР 2015, таблица 3: старт 1–2 мл/кг (0,25–0,5 ммоль/кг), максимум 2–4 мл/кг (0,5–1 ммоль/кг).
  if(caPerKg!==null&&caPerKg>4)warnings.push('Глюконат кальция 10 % '+caPerKg.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мл/кг — больше 4 мл/кг (1 ммоль/кг), максимума по КР 2015, таблица 3');
@@ -485,11 +487,9 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
  const nacl09=get('nacl09','Натрий 0,9 %: ммоль/кг/сут, число от 0'),nacl09C=get('nacl09MmolPerMl','NaCl 0,9 %: ммоль в 1 мл, больше 0',true);
  const magnesium=get('magnesium','Магния сульфат 25 %: мл/кг/сут, число от 0'),soluvit=get('soluvit','Солувит: мл/кг/сут, число от 0'),vitalipid=get('vitalipid','Виталипид: мл/кг/сут, число от 0');
  const addamel=get('addamel','Аддамель: мл/сут, число от 0'),dipeptiven=get('dipeptiven','Дипептивен: мл/кг/сут, число от 0');
- const heparin=get('heparin','Гепарин: Ед/мл, число от 0'),insulin=get('insulin','Инсулин: Ед/кг/час, число от 0');
+ const insulin=get('insulin','Инсулин: Ед/кг/час, число от 0');
  const carrierName=p.carrier&&p.carrier!=='none'?p.carrier:'';
  const carrierMl=carrierName?get('carrierMl','Проводниковый раствор: объём в мл, число от 0'):0;
- const lowSolution=p.lowSolution??'glucose';
- const low=lowSolution==='glucose'?get('lowGlucose','Укажите меньшую концентрацию глюкозы',false,100):0,high=get('highGlucose','Укажите большую концентрацию глюкозы',true,100);
  const mul=(a:number|null,b:number|null)=>a===null||b===null?null:a*b;
  const total=mul(kg,fluid),enteralMl=enteralNutrition.volumeMl,enteralCountedMl=enteralNutrition.countedMl,enteralTrophicMl=enteralNutrition.trophicMl;
  const counted=enteralNutrition.countedDaily;
@@ -545,8 +545,21 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
  const fixedMl=electrolytes.sumMl!==null&&carrierMl!==null?electrolytes.sumMl+carrierMl:null;
  const rawMixVolume=snapped!==null&&fixedMl!==null?snapped-fixedMl:null;
  const mixSnapped=rawMixVolume!==null&&Number.isFinite(rawMixVolume)&&Number.isFinite(tolerance)&&Math.abs(rawMixVolume)<=tolerance?0:rawMixVolume;
+ // Отключаем только свободный остаток. При конфликте показываем назначенные компоненты и блокируем печать.
+ if(p.withoutBase===true&&((glucoseGrams??0)>0||[...electrolyteParts,carrierMl].some(v=>v!==null&&v>0)))
+  error('withoutBase','Для в/в глюкозы или добавок нужен основной раствор. Проверьте назначения или снимите отметку «Без базы».');
+ // Старые подписанные листы сохраняют прежний расчёт гепарина при нулевом объёме основной линии.
+ const legacySigned=signed&&p.withoutBase===undefined;
+ // При продолжающемся введении АК не отменяем рассчитанный на них гепарин автоматически.
+ const emptyLine=!legacySigned&&mixSnapped!==null&&mixSnapped<=0&&(aaMl===0||numeric(p.heparin)===0);
+ const noBase=glucoseGrams===0&&fixedMl===0&&(p.withoutBase===true||emptyLine);
+ const bh=noBase?null:get('baseHours','Время базы: больше 0 и не более 24 ч',true,24);
+ const heparin=noBase?0:get('heparin','Гепарин: Ед/мл, число от 0');
+ const lowSolution=p.lowSolution??'glucose';
+ const low=noBase?null:lowSolution==='glucose'?get('lowGlucose','Укажите меньшую концентрацию глюкозы',false,100):0;
+ const high=noBase?null:get('highGlucose','Укажите большую концентрацию глюкозы',true,100);
  const minGlucoseMl=glucoseGrams!==null&&high!==null&&high>0?glucoseGrams*100/high:glucoseGrams===0?0:null;
- const mixVolume=mixSnapped===null||minGlucoseMl===null?null:Math.max(mixSnapped,minGlucoseMl);
+ const mixVolume=noBase?0:mixSnapped===null||minGlucoseMl===null?null:Math.max(mixSnapped,minGlucoseMl);
  const overshoot=mixSnapped!==null&&mixVolume!==null&&mixVolume-mixSnapped>1e-6?mixVolume-mixSnapped:0;
  // Keep the remaining volume separate from what can be prepared from the chosen stock.
  const fluidPlan={
@@ -557,7 +570,7 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
  const volumeWarning=overshoot>0?'Назначения не умещаются в суточную жидкость: в/в выйдет на '+volumeNumber(overshoot)+' мл больше расчёта'+(minGlucoseMl&&mixSnapped!==null&&mixSnapped<minGlucoseMl?' (глюкоза в максимальной концентрации)':''):null;
  if(volumeWarning)warnings.push(volumeWarning);
  const lineMl=base;
- let lowMl:number|null=null,highMl:number|null=null;
+ let lowMl:number|null=noBase?0:null,highMl:number|null=noBase?0:null;
  if(low!==null&&high!==null&&high<=low)error('highGlucose','Большая концентрация глюкозы должна превышать меньшую');
  if(mixVolume!==null&&mixVolume>=0&&glucoseGrams!==null&&low!==null&&high!==null&&high>low){
   highMl=(glucoseGrams*100-low*mixVolume)/(high-low);lowMl=mixVolume-highMl;
@@ -565,7 +578,7 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
   if(highMl< -mixTolerance||lowMl< -mixTolerance){error('lowGlucose','Из выбранных растворов глюкозы нельзя получить заданную смесь');highMl=null;lowMl=null;}
   else{highMl=highMl<=mixTolerance?0:highMl;lowMl=lowMl<=mixTolerance?0:lowMl;}
  }
- const baseRate=lineMl!==null&&lineMl>=0&&bh!==null?lineMl/bh:null;
+ const baseRate=noBase?0:lineMl!==null&&lineMl>=0&&bh!==null?lineMl/bh:null;
  const glucosePercent=glucoseGrams!==null&&mixVolume!==null&&mixVolume>0?glucoseGrams*100/mixVolume:null;
  const mainLinePercent=glucoseGrams!==null&&lineMl!==null&&lineMl>0?glucoseGrams*100/lineMl:null;
  if(mainLinePercent!==null&&mainLinePercent>12.5)warnings.push('Глюкоза '+mainLinePercent.toLocaleString('ru-RU',{maximumFractionDigits:1})+' % в основной линии — выше 12,5 %, в периферическую вену не рекомендуется (КР 2015, раздел 15)');
@@ -590,7 +603,7 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
  pumpCheck('Аминокислоты',aaRate,aaMl,aaInfusionHours);
  pumpCheck('Жировая эмульсия',fatRate,fatLineMl,fh);
  for(const m of medicines)if(m.valid&&m.kind==='continuous')pumpCheck(m.name,m.rate,null,null);
- const actualGir=glucoseGrams!==null&&kg!==null&&kg>0&&bh!==null?glucoseGrams*1000/kg/(bh*60):null;
+ const actualGir=noBase?0:glucoseGrams!==null&&kg!==null&&kg>0&&bh!==null?glucoseGrams*1000/kg/(bh*60):null;
  // Углеводная нагрузка (мг/кг/мин за 24 ч, как «Глюкоза общ. / в/в»): общая задана врачом, энтеральная — углеводы учтённой смеси, в/в — остаток.
  const perMin=(grams:number|null)=>grams===null||kg===null||kg<=0?null:grams/(kg*1.44);
  const girTotal=gir,girEnteral=enteralSubtracted.carbohydrateG===null?null:enteralSubtracted.carbohydrateG===0?0:perMin(enteralSubtracted.carbohydrateG),girIv=perMin(glucoseGrams);
@@ -615,6 +628,7 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
  const sodiumTotal=diluentNaMmol!==null&&lineNaMmol!==null?diluentNaMmol+lineNaMmol:null;
  const sodium={diluentMmol:diluentNaMmol,lineMmol:lineNaMmol,totalMmol:sodiumTotal,perKg:sodiumTotal!==null&&kg?sodiumTotal/kg:null,diluentPerKg:diluentNaMmol!==null&&kg?diluentNaMmol/kg:null};
  const allFluid=ivTotal!==null&&enteralMl!==null&&enteralExtraFluid!==null?ivTotal+enteralMl+enteralExtraFluid:null;
+ const shortfallMl=total!==null&&allFluid!==null&&total-allFluid>1e-6?total-allFluid:0;
  const receivedPerKg=allFluid!==null&&kgToday!==null&&kgToday>0?allFluid/kgToday:null;
  // Legacy for previously signed sheets and regression comparisons only. Energy by КР 2015 раздел 12 (as in mytpn): glucose 4 kcal/g, fat 9 kcal/g, amino acids not counted, enteral only when counted.
  const krGlucoseKcal=glucoseGrams===null?null:4*glucoseGrams,krFatKcal=fatGrams===null?null:9*fatGrams;
@@ -625,7 +639,7 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
  const energy=nutritionEnergy(p,{signed,prior:kr,kg,aaGrams,glucoseGrams,fatMl,fatPercent:fp,
   carrierMl,dipeptivenMl:electrolytes.dipeptivenMl,enteral:enteralNutrition.daily?.energyKcal??null});
  for(const [field,value] of [['fluid',total],['enteral',enteralMl],['aa',aaGrams],['aa',aaMl],['aaHours',aaRate],['fat',fatGrams],['fat',fatMl],['fatHours',fatRate],['gir',glucoseGrams],['calciumMlPerKg',caMl],['calciumContent',calciumMmol],['kcl',electrolytes.kclMl],['nacl10',electrolytes.nacl10Ml],['nacl09',electrolytes.nacl09Ml],['magnesium',electrolytes.mgMl],['soluvit',electrolytes.soluvitMl],['vitalipid',vitalipidMl],['dipeptiven',electrolytes.dipeptivenMl],['fluid',lineMl],['lowGlucose',lowMl],['highGlucose',highMl],['baseHours',baseRate],['gir',glucosePercent],['baseHours',actualGir],['heparin',heparinUnits],['insulin',insulinUnits],['fluid',ivTotal],['weightToday',receivedPerKg]] as [string,number|null][]){if(value!==null&&!Number.isFinite(value))error(field,'Расчёт превышает числовой диапазон');}
- return {valid:errors.length===0,errors,issues,warnings,kg,kgToday,dynamics,day,total,enteralMl,enteralCountedMl,enteralTrophicMl,enteralSubtracted,enteralNutrition,proteinPlan,aaGrams,aaMl,aaRate,aaPauses,aaInfusionHours,fatTotal,fatGrams,fatMl,vitalipidMl,fatLineMl,fatRate,glucoseTotal,glucoseGrams,calciumMmol,calciumMmolPerKg,caMl,electrolytes,carrierName,carrierMl,base:lineMl,overshootMl:overshoot,fluidPlan,volumeWarning,baseRate,glucosePercent,mainLinePercent,actualGir,girTotal,girEnteral,girIv,mixVolume,lowMl,highMl,lowPercent:low,estimatedDrugMl,drugDifference,drugMl,drugsOnTop,insulinUnits,insulinMl,heparinUnits,ivTotal,enteralExtraFluid,allFluid,receivedPerKg,kr,energy,medicines,other,flush,sodium};
+ return {valid:errors.length===0,errors,issues,warnings,kg,kgToday,dynamics,day,total,enteralMl,enteralCountedMl,enteralTrophicMl,enteralSubtracted,enteralNutrition,proteinPlan,aaGrams,aaMl,aaRate,aaPauses,aaInfusionHours,fatTotal,fatGrams,fatMl,vitalipidMl,fatLineMl,fatRate,glucoseTotal,glucoseGrams,calciumMmol,calciumMmolPerKg,caMl,electrolytes,carrierName,carrierMl,base:lineMl,noBase,overshootMl:overshoot,shortfallMl,fluidPlan,volumeWarning,baseRate,glucosePercent,mainLinePercent,actualGir,girTotal,girEnteral,girIv,mixVolume,lowMl,highMl,lowPercent:low,estimatedDrugMl,drugDifference,drugMl,drugsOnTop,insulinUnits,insulinMl,heparinUnits,ivTotal,enteralExtraFluid,allFluid,receivedPerKg,kr,energy,medicines,other,flush,sodium};
 }
 export type Result=ReturnType<typeof calculate>;
 /** Actual volume above the entered target, after base recalculation. */
