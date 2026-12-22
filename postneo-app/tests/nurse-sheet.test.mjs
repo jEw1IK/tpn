@@ -71,8 +71,9 @@ test('Часть нагрузки выведена отдельно от пол�
  near(number(main.volume)+number(load.volume),r.medicines[0].volume);
  assert.ok(load.details.some(line=>line.includes('Полный объём нагрузки 3 мл')&&line.includes('23:50')));
  assert.ok(load.details.some(line=>line.includes('≈2,166667 мг и 1 мл')));
- assert.ok(main.details.some(line=>line.includes('0,4875 мл + растворитель 1,5125 мл')));
- assert.ok(main.details.some(line=>line.includes('Исходный 100 мг/мл')));
+ assert.doesNotMatch(main.details.join(' '),/0,4875 мл|1,5125 мл|препарат 0,5 мл/);
+ assert.match(main.details.join(' '),/Раствор 2 мл/);
+ assert.ok(main.details.some(line=>line.includes('Исходная концентрация 100 мг/мл')));
  assert.ok(load.details.some(line=>line.includes('исходная концентрация 100 мг/мл')));
 });
 test('Большая нагрузка не стирает положительный малый объём поддерживающего введения',()=>{
@@ -82,7 +83,7 @@ test('Большая нагрузка не стирает положительн
  // This deliberately demonstrates why subtracting the load from the rounded aggregate loses the maintenance volume.
  assert.equal(r.medicines[0].volume,1);
  const rows=buildNurseRows(p,r);
- assert.equal(rows.find(row=>row.kind==='medicine').volume,'< 0,000001');
+ assert.equal(rows.find(row=>row.kind==='medicine').volume,'< 0,1');
  assert.equal(rows.find(row=>row.kind==='loading').volume,'1');
 });
 test('Длинный источник и любые примечания сохраняются целиком при разбиении страниц',()=>{

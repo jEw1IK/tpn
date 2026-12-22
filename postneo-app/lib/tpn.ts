@@ -1,3 +1,4 @@
+import {volumeNumber} from './format.ts';
 import {nutritionEnergy,type energyVersion} from './nutrition-energy.ts';
 import {isOralRoute,needsDuration,takesDilution,bolusUnits,doseUnits,drugs as directoryDrugs,isIntravenousRoute,routeMinutes,type Drug,type DrugKind,type Group} from './directory.ts';
 export type {Group,Drug} from './directory.ts';
@@ -529,7 +530,7 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
   get('manualDrugMl','Введите доп. жидкость на в/в препараты в мл/сут. Если её нет, укажите 0.');
  const drugDifference=manual&&drugMl!==null&&estimatedDrugMl!==null?drugMl-estimatedDrugMl:null;
  if(drugDifference!==null&&Math.abs(drugDifference)>=0.005)
-  warnings.push('Сверьте объём в/в препаратов. В балансе '+drugMl!.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мл, по назначениям ≈ '+estimatedDrugMl!.toLocaleString('ru-RU',{maximumFractionDigits:2})+' мл.');
+  warnings.push('Сверьте объём в/в препаратов. В балансе '+volumeNumber(drugMl)+' мл, по назначениям '+volumeNumber(estimatedDrugMl)+' мл.');
  // Preserve a signed prescription when viewing it. Never inherit this old mode in a draft.
  const drugsOnTop=!manual&&signed&&p.drugFluid==='extra';
  const fatLineMl=fatMl!==null&&vitalipidMl!==null?fatMl+vitalipidMl:null;
@@ -553,7 +554,7 @@ export function calculate(p:Inputs,{signed=false}:{signed?:boolean}={}){
   highPercent:high, requiredPercent:mixSnapped!==null&&mixSnapped>0&&glucoseGrams!==null?glucoseGrams*100/mixSnapped:null,
  };
  const base=mixVolume!==null&&fixedMl!==null?mixVolume+fixedMl:snapped!==null&&snapped<0?0:snapped;
- const volumeWarning=overshoot>0?'Назначения не умещаются в суточную жидкость: в/в выйдет на '+ru(overshoot,2)+' мл больше расчёта'+(minGlucoseMl&&mixSnapped!==null&&mixSnapped<minGlucoseMl?' (глюкоза в максимальной концентрации)':''):null;
+ const volumeWarning=overshoot>0?'Назначения не умещаются в суточную жидкость: в/в выйдет на '+volumeNumber(overshoot)+' мл больше расчёта'+(minGlucoseMl&&mixSnapped!==null&&mixSnapped<minGlucoseMl?' (глюкоза в максимальной концентрации)':''):null;
  if(volumeWarning)warnings.push(volumeWarning);
  const lineMl=base;
  let lowMl:number|null=null,highMl:number|null=null;

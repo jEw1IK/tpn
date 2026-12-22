@@ -1,4 +1,5 @@
 import {preparationDisplay} from '../lib/medicine-display.ts';
+import {volumeNumber,doseNumber,medicineNumber,rateNumber} from '../lib/format.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calculate,example,newMedicine} from '../lib/tpn.ts';
@@ -47,7 +48,8 @@ test('Печать • цитрат 20 мг/мл остаётся отдельн
  near(med.doseMg,6.735);near(med.stockMl,0.33675);
  assert.match(row.label,/цитрат.*20\s*мг\/мл/i);
  assert.equal(row.dose,'6,735 мг');
- assert.match(row.brief,/0,33675\s*мл/);
+ assert.match(row.brief,/Исх. 20 мг\/мл · NaCl 0,9% до 2 мл/);
+ assert.doesNotMatch(row.brief,/0,3\d*\s*мл/);
  assert.doesNotMatch(row.brief,small);
  assert.equal(row.rate,'4');assert.equal(row.volume,'2');
 });
@@ -55,8 +57,8 @@ test('Печать • цитрат 20 мг/мл остаётся отдельн
 test('Печать • разовая доза и суточный объём неразведённого препарата используют массу сегодня',()=>{
  const {med,row}=sheet('antifungal-flukonazol',{dose:'3',volume:''},'1390');
  near(med.doseMg,4.17);near(med.stockMl,2.085);near(med.fluidVolume,2.085);
- assert.equal(row.dose,'4,17 мг');assert.equal(row.volume,'2,085');
- assert.match(row.brief,/2,085\s*мл/);assert.match(row.brief,/без разведения/i);
+ assert.equal(row.dose,'4,17 мг');assert.equal(row.volume,'≈2,1');assert.equal(row.preparedVolume,'≈2,1');
+ assert.doesNotMatch(row.brief,/2,085\s*мл/);assert.match(row.brief,/без разведения/i);
 });
 
 test('Печать • непрерывная инфузия сохраняет 0,25 мл/ч и отделяет содержимое шприца от введённого объёма',()=>{
@@ -99,7 +101,8 @@ test('Печать • граница 0,1 мл, десятичная запят�
  assert.doesNotMatch(below.row.brief,/0,0999 мл/);
  const changed=sheet('ampsul',{dose:'9,99',stock:'10'},'1000');
  assert.equal(changed.row.dose,'9,99 мг');
- assert.match(changed.row.brief,/0,999 мл из 10 мг\/мл/);
+ assert.match(changed.row.brief,/Исх. 10 мг\/мл · NaCl 0,9% до 2 мл/);
+ assert.doesNotMatch(changed.row.brief,/0,999 мл|1 мл из/);
 });
 test('Печать • длительность шприца и инфузии раздельны, предупреждение о шаге помпы сохраняется',()=>{
  const {row}=sheet('dopamine',{volume:'12',pump:'0.25',hours:'12'});
@@ -109,6 +112,69 @@ test('Расчёт • карточка хранит точный объём б�
  const m={...newMedicine('analeptic-kofein-benzoat-na-20','med'),route:'в/в',volume:'2',interval:'24',dose:'5'};
  const r=calculate({...example(),weight:'1347',medicines:[m]});
  const info=preparationDisplay(m,r.medicines[0]);
- assert.equal(info.math,'Расчёт при 200 мг/мл · 0,033675 мл');
+ near(info.ml,0.033675);
+ assert.equal(info.math,'Расчёт при 200 мг/мл · < 0,1 мл');
  assert.equal(info.small,true);
+});
+
+test('Объёмы • не более десятых, без потери малых значений и без округления доз или помпы',()=>{
+ for(const [input,expected] of [
+  [null,'—'],[undefined,'—'],[NaN,'—'],[Infinity,'—'],[-1,'—'],[0,'0'],
+  [1e-8,'< 0,1'],[0.033675,'< 0,1'],[0.0999,'< 0,1'],[0.1,'0,1'],
+  [0.3-0.2,'0,1'],[0.1+0.2,'0,3'],[0.25,'≈0,3'],[0.15-Number.EPSILON/8,'≈0,2'],
+  [0.33675,'≈0,3'],[0.4875,'≈0,5'],[2.0205,'≈2'],[2.085,'≈2,1'],[12,'12'],
+ ])assert.equal(volumeNumber(input),expected,String(input));
+ assert.equal(doseNumber(0.4875,'мл'),'≈0,5');
+ assert.equal(doseNumber(0.4875,'мг'),'0,4875');
+ assert.equal(medicineNumber(0.033675),'0,033675');
+ assert.equal(rateNumber(0.25),'0,25');
+});
+
+test('Карточка • флуконазол при массе 1347 г, на печати сохраняется конечный объём',()=>{
+ const changes={dose:'3',volume:'2,1',route:'в/в'};
+ const {med,row,detail}=sheet('antifungal-flukonazol',changes);
+ const info=preparationDisplay({...newMedicine('antifungal-flukonazol','test'),...changes},med);
+ near(med.stockMl,2.0205);near(med.solventMl,0.0795);
+ assert.equal(info.math,'Расчёт при 2 мг/мл · ≈2 мл');
+ assert.equal(row.dose,'4,041 мг');assert.match(row.brief,/до 2,1 мл/);
+ assert.doesNotMatch(JSON.stringify([row,detail]),/2,0205 мл|0,0795 мл|≈2 мл из/);
+});
+
+test('Нагрузка • при половине деления не печатаются два округлённых компонента',()=>{
+ const changes={stock:'100',dose:'25',loading:true,loadingDose:'25',loadingFirst:'09:00',
+  loadingHours:'0.5',loadingVolume:'2',loadingSource:'Тест формата'};
+ const {med,row,load,detail,loadDetail}=sheet('ampsul',changes,'1000');
+ const m={...newMedicine('ampsul','test'),...changes};
+ near(med.stockMl,0.25);near(med.solventMl,1.75);
+ assert.equal(preparationDisplay(m,med,true).math,'Расчёт при 100 мг/мл · ≈0,3 мл');
+ for(const line of [row,load]){
+  assert.equal(line.dose,'25 мг');
+  assert.match(line.brief,/Исх. 100 мг\/мл · NaCl 0,9% до 2 мл/);
+ }
+ assert.doesNotMatch(JSON.stringify([row,load,detail,loadDetail]),/0,25 мл|1,75 мл|0,3 мл|1,8 мл/);
+ const exact=sheet('ampsul',{...changes,loadingDose:'30'},'1000');
+ assert.match(exact.load.brief,/0,3 мл из 100 мг\/мл/);
+});
+
+test('Печать • состав основной линии и объёмы в обеих формах совпадают с карточкой',()=>{
+ const p={...example(),weight:'1347',kcl:'0.5',magnesium:'0.01',insulin:'0.03'};
+ const r=calculate(p);assert.ok(r.valid,r.errors.join(' · '));
+ const before=structuredClone(r),full=buildNurseRows(p,r),{infusion}=buildWorkingRows(p,r);
+ const base=infusion.find(row=>row.kind==='base');
+ const quantities=Object.fromEntries(base.recipe);
+ assert.equal(quantities['Ca глюконат 10% · 2 мл/кг'],'≈2,7 мл');
+ assert.equal(quantities['MgSO₄ 25% · 0,01 мл/кг'],'< 0,1 мл');
+ assert.equal(quantities['KCl 4% · 0,5 ммоль/кг'],volumeNumber(r.electrolytes.kclMl)+' мл');
+ assert.match(full[0].details.join(' '),/≈2,7 мл/);
+ assert.match(full[0].details.join(' '),/MgSO₄ 25% < 0,1 мл/);
+ assert.equal(base.volume,volumeNumber(r.base));
+ assert.ok(infusion.find(row=>row.kind==='insulin').instruction.includes(medicineNumber(r.insulinUnits)+' Ед/сут'));
+ assert.deepEqual(r,before);
+});
+
+test('Печать • назначение в мл/кг не заменяется приблизительным объёмом',()=>{
+ const {row,med}=sheet('other-vit-e-10',{route:'per os',volume:'',unit:'мл/кг',dose:'0,1'});
+ near(med.doseAmount,0.1347);
+ assert.equal(row.dose,'0,1 мл/кг');
+ assert.match(row.instruction,/0,1 мл\/кг на введение/);
 });

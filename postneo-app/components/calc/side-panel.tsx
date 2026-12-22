@@ -3,35 +3,35 @@
 import {routeShort} from '@/lib/directory';
 import {clock,drugs,fluidExcessMl,numeric,type Inputs,type Result} from '@/lib/tpn';
 import {MedicineMath} from './medicine-math';
-import {formatNumber as f,formatConcentration,medicineNumber,rateNumber} from '@/lib/format';
+import {formatNumber as f,formatConcentration,medicineNumber,rateNumber,volumeNumber,doseNumber} from '@/lib/format';
 import {ru} from './fields';
 
 /** Стеклянный «чек» справа: что получилось, построчно, как видит сестра. rs — расчёт без препаратов, у которых ещё нет дозы. */
 export function SidePanel({p,r,rs,pending,aaName,fatName,headerIssues}:{p:Inputs;r:Result;rs:Result;pending:string[];aaName:string;fatName:string;headerIssues:string[]}){
  const v=(x:number|null|undefined,d=1)=>f(rs.valid?x:null,d);
- const ml=(x:number|null)=>medicineNumber(rs.valid?x:null);
+ const ml=(x:number|null)=>volumeNumber(rs.valid?x:null);
  const rate=(x:number|null)=>rateNumber(rs.valid?x:null);
  const e=rs.electrolytes;const high=rs.valid&&rs.mainLinePercent!==null&&rs.mainLinePercent>12.5;
  const energy=rs.energy;
  const en=rs.enteralNutrition;const kg=rs.kg;
  const lowName=p.lowSolution==='water'?'воды':p.lowSolution==='nacl'?'NaCl 0,9 %':'глюкозы '+ru(p.lowGlucose)+' %';
  const rows:[string,string,string,string?][]=[
-  ['Глюкоза '+v(rs.glucosePercent,2)+' %',v(rs.mixVolume,2)+' мл',v(rs.glucoseGrams,2)+' г'],
+  ['Глюкоза '+v(rs.glucosePercent,2)+' %',ml(rs.mixVolume)+' мл',v(rs.glucoseGrams,2)+' г'],
   ['  из '+lowName+' + глюкозы '+ru(p.highGlucose)+' %',ml(rs.lowMl)+' + '+ml(rs.highMl),'в/в '+v(rs.girIv,1)+' из '+v(rs.girTotal,1)+' мг/кг/мин','dim'],
   ['Ca глюконат 10 %',ml(rs.caMl)+' мл',f(rs.calciumMmolPerKg,2)+' ммоль/кг'],
   ['MgSO₄ 25 %',ml(e.mgMl)+' мл',''],['KCl 4 %',ml(e.kclMl)+' мл',''],['NaCl 0,9 %',ml(e.nacl09Ml)+' мл',''],
   ['NaCl 10 %',ml(e.nacl10Ml)+' мл',''],
   ['Аддамель Н',ml(e.addamelMl)+' мл',''],['Дипептивен',ml(e.dipeptivenMl)+' мл',''],['Солувит Н',ml(e.soluvitMl)+' мл',''],
-  ['Гепарин',(rs.valid&&rs.heparinUnits!==null?String(rs.heparinUnits):'—')+' Ед',rs.insulinUnits?ml(rs.insulinUnits)+' Ед · 12 мл':'—'],
+  ['Гепарин',(rs.valid&&rs.heparinUnits!==null?String(rs.heparinUnits):'—')+' Ед',rs.insulinUnits?medicineNumber(rs.valid?rs.insulinUnits:null)+' Ед · 12 мл':'—'],
   [aaName,ml(rs.aaMl)+' мл',rate(rs.aaRate)+' мл/ч','sum'],
   [fatName,ml(rs.fatLineMl)+' мл',rate(rs.fatRate)+' мл/ч','sum'],
   ['в т. ч. Виталипид',ml(rs.vitalipidMl)+' мл',''],
-  ['Энтерально',f(rs.enteralMl,2)+' мл',f(en.volumePerKg,1)+' мл/кг'],
-  ['Препараты в/в',f(rs.drugMl,2)+' мл',rs.drugsOnTop?'сверх плана':p.manualDrugMl!==undefined?'ввод врача':'с разведением'],
-  ...(rs.enteralExtraFluid?[['Доп. энтеральная жидкость',f(rs.enteralExtraFluid,2)+' мл',''] as [string,string,string]]:[]),
-  ...(rs.flush?[['Промывки (в/в)',f(rs.flush,2)+' мл',''] as [string,string,string]]:[]),
-  ...(rs.other?[['Прочая жидкость (в/в)',f(rs.other,2)+' мл',''] as [string,string,string]]:[]),
-  ['Итого за сутки',f(rs.allFluid,2)+' мл',f(rs.receivedPerKg,2)+' мл/кг','sum'],
+  ['Энтерально',volumeNumber(rs.enteralMl)+' мл',f(en.volumePerKg,1)+' мл/кг'],
+  ['Препараты в/в',volumeNumber(rs.drugMl)+' мл',rs.drugsOnTop?'сверх плана':p.manualDrugMl!==undefined?'ввод врача':'с разведением'],
+  ...(rs.enteralExtraFluid?[['Доп. энтеральная жидкость',volumeNumber(rs.enteralExtraFluid)+' мл',''] as [string,string,string]]:[]),
+  ...(rs.flush?[['Промывки (в/в)',volumeNumber(rs.flush)+' мл',''] as [string,string,string]]:[]),
+  ...(rs.other?[['Прочая жидкость (в/в)',volumeNumber(rs.other)+' мл',''] as [string,string,string]]:[]),
+  ['Итого за сутки',volumeNumber(rs.allFluid)+' мл',f(rs.receivedPerKg,1)+' мл/кг','sum'],
  ];
  const over=fluidExcessMl(rs);
  const warnings=rs.warnings.filter(x=>x!==rs.volumeWarning||!over);
@@ -43,24 +43,24 @@ export function SidePanel({p,r,rs,pending,aaName,fatName,headerIssues}:{p:Inputs
  const complete=rs.valid&&!pending.length;
  return <aside className="side glass" id="side" aria-label="Получит за сутки">
   <h2 className="h">{complete?'Получит за сутки':'Неполный расчёт'}</h2>
-  <div className="big"><span data-testid="total-fluid">{v(rs.allFluid,2)}</span><small>мл</small><span className="per-kg">{v(rs.receivedPerKg,1)} мл/кг</span></div>
-  <div className="fluid-split">В/в <b>{v(rs.ivTotal,2)} мл</b> · Энтерально <b>{v(enteral,2)} мл</b></div>
+  <div className="big"><span data-testid="total-fluid">{ml(rs.allFluid)}</span><small>мл</small><span className="per-kg">{v(rs.receivedPerKg,1)} мл/кг</span></div>
+  <div className="fluid-split">В/в <b>{ml(rs.ivTotal)} мл</b> · Энтерально <b>{ml(enteral)} мл</b></div>
   {over>0&&<div className="alert err" role="alert" data-testid="fluid-difference">
-   <strong>На {f(over,2)} мл выше плана</strong>
-   {rs.drugsOnTop&&<div>В/в препараты добавлены сверх плана ({f(rs.drugMl,2)} мл).</div>}
+   <strong>На {volumeNumber(over)} мл выше плана</strong>
+   {rs.drugsOnTop&&<div>В/в препараты добавлены сверх плана ({volumeNumber(rs.drugMl)} мл).</div>}
    {rs.overshootMl>0&&(missing
-    ?<div>Без основного раствора уже на {f(-(plan.baseAvailable??0),2)} мл больше плана.</div>
+    ?<div>Без основного раствора уже на {volumeNumber(-(plan.baseAvailable??0))} мл больше плана.</div>
     :glucoseShort
      ?<div>С <a href="#highGlucose" style={{textDecoration:'underline'}}>глюкозой {f(plan.highPercent,2)} %</a> основной раствор не поместится в суточный объём.</div>
      :<div>Основной раствор с добавками не поместится в суточный объём.</div>)}
   </div>}
   <dl className="conc" aria-label="Концентрация глюкозы">
-   <div><dt>Глюкоза в растворе</dt><dd className={high?'w':undefined}>{v(rs.glucosePercent,2)} <small>%</small></dd><span>{v(rs.glucoseGrams,2)} г в {v(rs.mixVolume,2)} мл глюкозы</span></div>
-   <div><dt>Основной раствор</dt><dd className={high?'w':undefined}><span data-testid="line-percent">{v(rs.mainLinePercent,2)}</span> <small>%</small></dd><span>с электролитами, {v(rs.base,2)} мл · {rate(rs.baseRate)} мл/ч</span></div>
+   <div><dt>Глюкоза в растворе</dt><dd className={high?'w':undefined}>{v(rs.glucosePercent,2)} <small>%</small></dd><span>{v(rs.glucoseGrams,2)} г в {ml(rs.mixVolume)} мл глюкозы</span></div>
+   <div><dt>Основной раствор</dt><dd className={high?'w':undefined}><span data-testid="line-percent">{v(rs.mainLinePercent,2)}</span> <small>%</small></dd><span>с электролитами, {ml(rs.base)} мл · {rate(rs.baseRate)} мл/ч</span></div>
   </dl>
   {alerts.length>0&&<div className="alerts" role="alert">{alerts.map((x,i)=><div key={i} className="alert err">{x}</div>)}</div>}
   <table className="tab"><tbody>
-   <tr className="sum"><td>Основной раствор</td><td className="n">{v(rs.base,2)} мл</td><td className={'r'+(high?' w':'')}>{v(rs.mainLinePercent,2)} %</td></tr>
+   <tr className="sum"><td>Основной раствор</td><td className="n">{ml(rs.base)} мл</td><td className={'r'+(high?' w':'')}>{v(rs.mainLinePercent,2)} %</td></tr>
    {rows.map(([a,b,c,cls],i)=><tr key={i} className={cls}><td>{a}</td><td className="n">{b}</td><td className="r">{c}</td></tr>)}
   </tbody></table>
   <dl className="keys"><div><dt>Белок всего</dt><dd>{v(rs.proteinPlan.achievedPerKg,2)} г/кг</dd></div><div><dt>Жиры в/в</dt><dd>{v(kg&&rs.fatGrams!==null?rs.fatGrams/kg:null,2)} г/кг</dd></div><div><dt>{energy.legacy?'Без в/в АК':'Энергия за сутки'}</dt><dd data-testid="kcal-kg">{v(energy.perKg,energy.legacy?0:1)} <small>ккал/кг</small></dd></div></dl>
@@ -94,17 +94,17 @@ function MedList({p,r,rs}:{p:Inputs;r:Result;rs:Result}){
    if(!res||!res.valid)return <li key={m.id}><b>{name}</b><span className="pend">{res?res.errors.join(' · '):''}</span></li>;
    const times=res.times.map(t=>clock(t,p.start)).join(', ');
    if(res.kind==='continuous'&&m.mode==='continuous')return <li key={m.id}><b>{name}</b>
-    <span><em>{ru(m.dose)} {m.unit}</em> · {rateNumber(res.rate)} мл/ч · {medicineNumber(res.fluidVolume)} мл/сут</span>
+    <span><em>{ru(m.dose)} {m.unit}</em> · {rateNumber(res.rate)} мл/ч · {volumeNumber(res.fluidVolume)} мл/сут</span>
     <span>В шприце <em>{medicineNumber(res.amountMg)} мг</em> · {m.diluent.trim()||'растворитель'} до {ru(m.volume)} мл · {formatConcentration(res.concentration)}</span>
     <MedicineMath m={m} res={res}/></li>;
-   if(res.kind==='blood')return <li key={m.id}><b>{name}</b><span><em>{ru(m.dose)} мл/кг</em> → {medicineNumber(res.volume)} мл · {times} · вне баланса</span></li>;
+   if(res.kind==='blood')return <li key={m.id}><b>{name}</b><span><em>{ru(m.dose)} мл/кг</em> → {volumeNumber(res.volume)} мл · {times} · вне баланса</span></li>;
    return <li key={m.id}><b>{name}</b>
     <span><em>{ru(m.dose)} {m.unit}</em> · каждые {ru(m.interval)} ч · {routeShort(m.route)}</span>
-    <span><em>{medicineNumber(res.doseAmount)} {res.doseLabel}</em> на введение · {res.skipToday?'сегодня пропуск':times}
-     {res.intravenous?<>{m.volume.trim()?<> · {m.diluent.trim()||'растворитель'} до {ru(m.volume)} мл</>:' · без разведения'} · {medicineNumber(res.fluidVolume)} мл/сут</>:<> · вне баланса</>}</span>
+    <span><em>{doseNumber(res.doseAmount,res.doseLabel)} {res.doseLabel}</em> на введение · {res.skipToday?'сегодня пропуск':times}
+     {res.intravenous?<>{m.volume.trim()?<> · {m.diluent.trim()||'растворитель'} до {ru(m.volume)} мл</>:' · без разведения'} · {volumeNumber(res.fluidVolume)} мл/сут</>:<> · вне баланса</>}</span>
     {res.loadingMg!=null&&<span>Нагрузка <em>{medicineNumber(res.loadingMg)} мг</em> в {m.loadingFirst||'—'}{res.loadingVolume?<> · до {ru(m.loadingVolume)} мл</>:null}</span>}
     <MedicineMath m={m} res={res}/></li>;
   })}</ul>
-  <div className="sum2"><span>По назначениям в/в</span><b>{r.estimatedDrugMl===null?'—':'≈ '+f(r.estimatedDrugMl,2)+' мл'}</b></div>
+  <div className="sum2"><span>По назначениям в/в</span><b>{r.estimatedDrugMl===null?'—':volumeNumber(r.estimatedDrugMl)+' мл'}</b></div>
  </>;
 }

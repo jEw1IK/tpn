@@ -21,6 +21,20 @@ export function medicineNumber(value:Quantity,digits=6):string{
  const result=format(value);
  return Math.abs(Number(result.replace(',','.'))-value)>Number.EPSILON*16*value?'≈'+result:result;
 }
+/** Ignore only binary noise when deciding whether a draw-up volume is exact. */
+export function exactTenths(value:number):boolean{
+ return Number.isFinite(value)&&Math.abs(Math.round(value*10)/10-value)<=Number.EPSILON*16*Math.abs(value);
+}
+/** Calculated mL only. An estimate must never change doses, balances or pump settings. */
+export function volumeNumber(value:Quantity):string{
+ if(value==null||!Number.isFinite(value)||value<0)return '—';
+ if(value>0&&value<0.1&&!exactTenths(value))return '< 0,1';
+ // Remove floating-point noise around a half step (e.g. 0.35 - 0.2).
+ return medicineNumber(Number(value.toPrecision(15)),1);
+}
+export function doseNumber(value:Quantity,unit:string):string{
+ return unit==='мл'?volumeNumber(value):medicineNumber(value);
+}
 /** Calculated rate. Displaying an estimate must never silently set a pump step. */
 export function rateNumber(value:Quantity):string{
  if(value==null||value<0.1)return medicineNumber(value);
