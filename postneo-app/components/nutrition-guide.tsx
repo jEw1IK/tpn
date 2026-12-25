@@ -15,7 +15,7 @@ export function FeedFacts({en,onGuide}:{en:EnteralResult;onGuide?:()=>void}){
     <tbody>{items.map(([name,key])=><tr key={key}><th scope="row">{name}</th><td>{f(en.daily?.[key],2)} г</td><td>{en.perKg?f(en.perKg[key],2)+' г/кг':'—'}</td></tr>)}</tbody>
     <tfoot><tr><th scope="row">Энергия</th><td>{f(en.daily?.energyKcal,1)} ккал</td><td>{en.perKg?f(en.perKg.energyKcal,1)+' ккал/кг':'—'}</td></tr></tfoot>
    </table>
-   {en.fm85&&<p className="fm-total">В том числе белок FM 85 <b>{fm85ProteinMg(en.fm85.sachets)} мг/сут</b></p>}
+   {en.fm85&&<p className="fm-total"><span>В том числе белок FM 85</span> <b>{fm85ProteinMg(en.fm85.sachets)} мг/сут</b></p>}
    {!en.perKg?<p>Для расчёта на кг нужна масса для счёта.</p>:!!en.volumeMl&&<p>{en.counted?'БЖУ кормлений учтены при расчёте ПП.':'Трофическое питание. БЖУ показаны без вычета из ПП.'}</p>}
   </>}
  </section>;
