@@ -1,6 +1,6 @@
 import {preparationDisplay} from './medicine-display.ts';
 import {formatNumber,formatConcentration,medicineNumber,volumeNumber,formatDose,doseDisplay,exactTenths,pumpImpact} from './format.ts';
-import {buildNurseRows,feedingMarks,lowSolutionLabel,type NurseRow} from './nurse-sheet.ts';
+import {buildNurseRows,lowSolutionLabel,type NurseRow} from './nurse-sheet.ts';
 import {feedingHours,routeMinutes,routeShort,takesDilution} from './directory.ts';
 import {clock,enteredMinutes,firstOffset,hoursLabel,numeric,scheduleDay,type Group,type Inputs,type Result} from './tpn.ts';
 
@@ -31,6 +31,7 @@ export type WorkingRow={
  preparation?:string;
  /** Pre-filled hour cells (feeding volumes); empty strings stay blank for manual marks. */
  marks?:string[];
+ fm85?:NurseRow['fm85'];
  warning?:string;
  /** Full references are for the optional appendix, not the hourly execution grid. */
  notes?:string[];
@@ -51,7 +52,8 @@ export function buildWorkingRows(p:Inputs,r:Result):WorkingRows{
  const full=(id:string)=>fullRows.find(row=>row.id===id)!;
  const show=(value:number|null|undefined,digits=2)=>formatNumber(r.valid?value:null,digits);
  const make=(row:NurseRow,instruction:string,extra:Partial<WorkingRow>={}):WorkingRow=>({
-  id:row.id,kind:row.kind,label:row.label,instruction,volume:row.volume,rate:row.rate,timing:[],partial:false,
+  id:row.id,kind:row.kind,label:row.label,instruction:row.fm85?instruction+'\n'+row.fm85.instruction:instruction,
+  volume:row.volume,rate:row.rate,timing:[],partial:false,...(row.fm85?{fm85:row.fm85}:{}),
   ...(row.medicineId?{medicineId:row.medicineId,group:row.group}:{}),...(row.notes?{notes:row.notes}:{}),...extra,
  });
  // Display component volumes independently of the unrounded calculation.
@@ -168,15 +170,16 @@ export function buildWorkingRows(p:Inputs,r:Result):WorkingRows{
   }
  }
  const support:WorkingRow[]=[];
- const en=r.enteralNutrition,enteral=full('enteral');
+ const en=r.enteralNutrition;
+ const [enteral,...extraRows]=fullRows.filter(row=>row.kind==='enteral');
  const feeding=p.enteralMode==='feeds'?`${entered(p.feedingMl)} мл × ${entered(p.feedingCount)} кормлений`:
   p.enteralMode==='feeds8'?`по часам: ${feedingHours.map((hour,index)=>`${hour.slice(0,2)}ʰ ${entered(p.feeds[index]??'')}`).join(' · ')} мл${p.feedingRoute?`; ${p.feedingRoute.toLowerCase()}`:''}`:
   p.enteralMode==='daily'?`${entered(p.enteralVolume)} мл/сут`:`${entered(p.enteral)} мл/кг/сут`;
  const trophicNote=r.valid&&en.volumeMl?(en.counted?'':' Трофическое: объём учтён в суточной жидкости, нутриенты в ПП не учтены.'):'';
- support.push(make(enteral,r.valid&&!en.formula&&r.enteralMl===0?'':`${en.formula?.name||'Смесь не выбрана'}; ${feeding}.${trophicNote}`,{marks:p.enteralMode==='feeds8'?feedingMarks(p.feeds,p.start):undefined}));
- for(const row of p.extraFeeds){
-  const extra=fullRows.find(x=>x.id==='enteral-'+row.id);if(!extra)continue;
-  support.push(make(extra,`${extra.label.replace('Смесь: ','')}; по часам: ${feedingHours.map((hour,index)=>`${hour.slice(0,2)}ʰ ${entered(row.feeds[index]??'')}`).join(' · ')} мл${row.route?`; ${row.route.toLowerCase()}`:''}.`,{marks:feedingMarks(row.feeds,p.start)}));
+ support.push(make(enteral,r.valid&&!en.formula&&r.enteralMl===0?'':`${en.formula?.name||'Смесь не выбрана'}; ${feeding}.${trophicNote}`,{marks:p.enteralMode==='feeds8'?enteral.marks:undefined}));
+ for(const [i,row] of (p.extraFeeds??[]).entries()){
+  const extra=extraRows[i];
+  support.push(make(extra,`${extra.label.replace('Смесь: ','')}; по часам: ${feedingHours.map((hour,index)=>`${hour.slice(0,2)}ʰ ${entered(row.feeds[index]??'')}`).join(' · ')} мл${row.route?`; ${row.route.toLowerCase()}`:''}.`,{marks:extra.marks}));
  }
  for(const row of fullRows.filter(row=>row.kind==='other'||row.kind==='flush'))support.push(make(row,
   row.kind==='flush'?'Суммарный объём промывок за сутки.':'Состав и путь введения заполнить вручную.'));

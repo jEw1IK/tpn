@@ -4,8 +4,8 @@ import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {BookOpen,Eraser,Printer,X,Users} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Dialog,DialogContent,DialogDescription,DialogTitle} from '@/components/ui/dialog';
-import {blank,calculate,enteralFormulas,example,fluidExcessMl,newEnteralRow,numeric,trophicThresholdMlPerKg,type EnteralRow,type Inputs,type Result} from '@/lib/tpn';
-import {carriers,feedingHours,feedingRoutes} from '@/lib/directory';
+import {blank,canFortify,calculate,enteralFormulas,example,fluidExcessMl,newEnteralRow,numeric,trophicThresholdMlPerKg,type EnteralRow,type Inputs,type Result} from '@/lib/tpn';
+import {carriers,feedingRoutes} from '@/lib/directory';
 import {formatNumber as f,volumeNumber} from '@/lib/format';
 import {patientHeader,sexNames} from '@/lib/patient-header';
 import {BrandMark} from '@/components/brand-mark';
@@ -19,6 +19,7 @@ import {NurseSheet} from '@/components/nurse-sheet';
 import {Blk,Inp,Ro,Sel,Stp,dot,ru} from '@/components/calc/fields';
 import {FluidPop} from '@/components/calc/fluid-pop';
 import {DrugsBlock} from '@/components/calc/drugs';
+import {FeedGrid} from './feed-grid';
 import {SidePanel} from '@/components/calc/side-panel';
 
 const AA:readonly (readonly [string,string])[]=[['Аминовен Инфант 10%','10'],['Аминовен Инфант 6%','6'],['Аминоплазмаль 10%','10']];
@@ -62,6 +63,11 @@ export function Calculator({initial,initialUi,onChange,locked=false,signed=false
  const openRef=(tab?:RefTab)=>{if(tab)setRefTab(tab);setRefOpen(true);};
  const kg=rs.kg;const en=rs.enteralNutrition;
  const extraFeeds=p.extraFeeds??[];
+ const switchFormula=(row:Pick<Inputs,'formulaId'|'fm85'>,formulaId:string)=>{
+  if(canFortify(formulaId))return {formulaId};
+  if(row.fm85?.some(Boolean))setNotice('При смене питания FM 85 убран из строки');
+  return {formulaId,fm85:undefined};
+ };
  const dyn=r.dynamics;
 
  const high=rs.valid&&rs.mainLinePercent!==null&&rs.mainLinePercent>12.5;
@@ -78,7 +84,7 @@ export function Calculator({initial,initialUi,onChange,locked=false,signed=false
    {toolbar}
    <span className="sp"/>
    {!fixedHeader&&<KartLink className="tb" path="/login" title="Пациенты отделения: вход по логину"><Users size={15} aria-hidden="true"/>Отделение</KartLink>}
-   {allowNew&&<button type="button" className="tb" onClick={()=>update({...blank(),aaPercent:AA.find(x=>x[0]===ui.aaName)?.[1]??p.aaPercent,fatPercent:FAT.find(x=>x[0]===ui.fatName)?.[1]??p.fatPercent,lipidProduct:ui.fatName,enteralMode:'feeds8',drugFluid:'included',manualDrugMl:'',lowGlucose:'5',highGlucose:'40',fatHours:'20'})} title="Очистить лист"><Eraser size={15} aria-hidden="true"/>Новый</button>}
+   {allowNew&&<button type="button" className="tb" onClick={()=>{setFill('');update({...blank(),fm85:undefined,aaPercent:AA.find(x=>x[0]===ui.aaName)?.[1]??p.aaPercent,fatPercent:FAT.find(x=>x[0]===ui.fatName)?.[1]??p.fatPercent,lipidProduct:ui.fatName,enteralMode:'feeds8',drugFluid:'included',manualDrugMl:'',lowGlucose:'5',highGlucose:'40',fatHours:'20'});}} title="Очистить лист"><Eraser size={15} aria-hidden="true"/>Новый</button>}
    <button type="button" className="tb" onClick={()=>setPrintOpen(true)}><Printer size={15} aria-hidden="true"/>Печать</button>
    <button type="button" className="tb" onClick={()=>openRef()} aria-haspopup="dialog"><BookOpen size={15} aria-hidden="true"/>Методичка</button>
    <ThemeToggle/>
@@ -162,28 +168,30 @@ export function Calculator({initial,initialUi,onChange,locked=false,signed=false
       <Inp id="other" label="Прочая в/в без лекарств и промывок" unit="мл/сут" value={p.other} onChange={other=>update({other})} bad={r.issues.some(i=>i.field==='other')}/>
      </div>
     </Blk>
-    <Blk id="enteral" title="Смесь" hint={<>Все кормления входят в объём жидкости. {p.trophicRule==='always'?'БЖУ учитываются при любом объёме.':<>БЖУ вычитаются из ПП с {trophicThresholdMlPerKg} мл/кг/сут.</>}</>}>
+    <Blk id="enteral" title="Энтеральное питание" hint={<>Все кормления входят в объём жидкости. {p.trophicRule==='always'?'БЖУ учитываются при любом объёме.':<>БЖУ вычитаются из ПП с {trophicThresholdMlPerKg} мл/кг/сут.</>}</>}>
      <div className="grid c2">
-      <Sel id="formulaId" label="Смесь" value={p.formulaId} onChange={formulaId=>update({formulaId})} options={[['none','Не выбрана'],...enteralFormulas.map(x=>[x.id,x.name] as const)]} bad={r.issues.some(i=>i.field==='formulaId')}/>
+      <Sel id="formulaId" label="Молоко или смесь" value={p.formulaId} onChange={formulaId=>update(switchFormula(p,formulaId))} options={[['none','Не выбрана'],...enteralFormulas.map(x=>[x.id,x.name] as const)]} bad={r.issues.some(i=>i.field==='formulaId')}/>
       <Inp id="enteralExtraFluid" label="Доп. энтеральная жидкость" unit="мл/сут" value={p.enteralExtraFluid??''} onChange={enteralExtraFluid=>update({enteralExtraFluid})} bad={r.issues.some(i=>i.field==='enteralExtraFluid')}/>
       <Sel id="feedingRoute" label="Способ" value={p.feedingRoute} onChange={feedingRoute=>update({feedingRoute})} options={[['','Не указан'],...feedingRoutes.map(x=>[x,x] as const)]}/>
       <label className="f" htmlFor="fill-feeds"><span className="l">Во все кормления</span><span className="w"><input id="fill-feeds" inputMode="decimal" autoComplete="off" value={ru(fill)} placeholder="—" onChange={e=>{const x=dot(e.target.value);setFill(x);update({feeds:Array(8).fill(x)});}}/><em>мл × 8</em></span></label>
       <Ro label="Объём кормлений за сутки">{volumeNumber(en.volumeMl)} мл · {f(en.volumePerKg,1)} мл/кг</Ro>
       <Ro label="Из ЭП, г/кг/сут">{en.valid&&en.perKg?<>Б {f(en.perKg.proteinG,2)} · Ж {f(en.perKg.fatG,2)} · У {f(en.perKg.carbohydrateG,2)}</>:"—"}</Ro>
      </div>
-     <div className="feeds" role="group" aria-label="Объёмы по кормлениям">{feedingHours.map((hour,i)=><label key={hour} className={'cell'+(r.issues.some(x=>x.field==='feeds')?' bad':'')}><span>{hour.slice(0,2)}ʰ</span><input inputMode="decimal" autoComplete="off" value={ru(p.feeds[i]??'')} aria-label={'Кормление '+hour} onChange={e=>{const feeds=[...p.feeds];while(feeds.length<8)feeds.push('');feeds[i]=dot(e.target.value);update({feeds});}}/></label>)}</div>
+     <FeedGrid row={p} index={0} change={patch=>{if(patch.feeds)setFill('');update(patch);}} timed={p.enteralMode==='feeds8'}
+      bad={en.issues.some(x=>x.field==='feeds')} issue={en.issues.find(x=>x.field==='fm85')?.message} result={en.primaryFm85}/>
      {extraFeeds.map((row,index)=>{
       const field='extraFeeds:'+row.id;const bad=r.issues.some(x=>x.field===field);const res=en.rows.find(x=>x.id===row.id);
       const patch=(change:Partial<EnteralRow>)=>update({extraFeeds:extraFeeds.map(x=>x.id===row.id?{...x,...change}:x)});
       const same=row.feeds.every(x=>(x??'')===(row.feeds[0]??''))?row.feeds[0]??'':'';
       return <div key={row.id} className="feed-extra" role="group" aria-label={'Смесь '+(index+2)}>
        <div className="grid c2">
-        <Sel id={'formula-'+row.id} label={'Смесь '+(index+2)} value={row.formulaId} onChange={formulaId=>patch({formulaId})} options={[['none','Не выбрана'],...enteralFormulas.map(x=>[x.id,x.name] as const)]} bad={bad}/>
+        <Sel id={'formula-'+row.id} label={'Смесь '+(index+2)} value={row.formulaId} onChange={formulaId=>patch(switchFormula(row,formulaId))} options={[['none','Не выбрана'],...enteralFormulas.map(x=>[x.id,x.name] as const)]} bad={bad}/>
         <Sel id={'route-'+row.id} label="Способ" value={row.route} onChange={route=>patch({route})} options={[['','Как у первой'],...feedingRoutes.map(x=>[x,x] as const)]}/>
         <label className="f" htmlFor={'fill-'+row.id}><span className="l">Во все кормления</span><span className="w"><input id={'fill-'+row.id} inputMode="decimal" autoComplete="off" value={ru(same)} placeholder="—" onChange={e=>patch({feeds:Array(8).fill(dot(e.target.value))})}/><em>мл × 8</em></span></label>
         <Ro label={'Смесь '+(index+2)+' за сутки'}>{volumeNumber(res?.volumeMl)} мл · <button type="button" className="tb" onClick={()=>update({extraFeeds:extraFeeds.filter(x=>x.id!==row.id)})}>убрать</button></Ro>
        </div>
-       <div className="feeds">{feedingHours.map((hour,i)=><label key={hour} className={'cell'+(bad?' bad':'')}><span>{hour.slice(0,2)}ʰ</span><input inputMode="decimal" autoComplete="off" value={ru(row.feeds[i]??'')} aria-label={'Смесь '+(index+2)+', кормление '+hour} onChange={e=>{const feeds=[...row.feeds];while(feeds.length<8)feeds.push('');feeds[i]=dot(e.target.value);patch({feeds});}}/></label>)}</div>
+       <FeedGrid row={row} index={index+1} change={patch} bad={bad}
+        issue={en.issues.find(x=>x.field===field+':fm85')?.message} result={res?.fm85??null}/>
       </div>;})}
      {extraFeeds.length<2&&<p className="hint feed-add"><button type="button" className="tb" onClick={()=>update({extraFeeds:[...extraFeeds,newEnteralRow('f'+Date.now().toString(36))]})}>+ ещё одна смесь</button></p>}
      <FeedFacts en={en} onGuide={()=>openRef('energy')}/>

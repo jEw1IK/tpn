@@ -2,7 +2,7 @@ import {formatNumber as f,volumeNumber} from '@/lib/format';
 import {formatDate,nextDate,sexNames,type PatientHeader} from '@/lib/patient-header';
 import {buildNurseHours,feedingMarks,type NurseHour} from '@/lib/nurse-sheet';
 import {buildWorkingRows,type WorkingRow} from '@/lib/nurse-working-sheet';
-import {drugs,fluidExcessMl,numeric,type Inputs,type Result} from '@/lib/tpn';
+import {drugs,fluidExcessMl,fm85ProteinMg,numeric,type Inputs,type Result} from '@/lib/tpn';
 import {BrandMark} from '@/components/brand-mark';
 
 /* Печатный лист А4 альбомный: лицевая сторона с инфузиями и препаратами, оборот с кормлениями, КОС и диурезом.
@@ -51,6 +51,25 @@ function feedLabel(feeds:readonly string[]){
  return feeds.some(v=>(numeric(v)??0)>0)?<small> · по часам</small>:null;
 }
 const hourClass=(x:NurseHour,extra='')=>'h'+(x.index%6===0&&x.index?' b1':'')+(x.time.startsWith('00:')?' d0':'')+(extra?' '+extra:'');
+/** Each fortified milk keeps its own second line. One volume cell spans both lines. */
+function FeedRow({name,route,feeds,hours,volume,perKg,marks,fm85}:{
+ name?:string;route:string;feeds:string[];hours:NurseHour[];volume:string;perKg:string;marks:string[];fm85?:WorkingRow['fm85'];
+}){
+ const span=fm85?2:undefined;
+ const short=fm85?{height:'3.8mm',lineHeight:1.05}:undefined;
+ const label=fm85?{paddingBlock:'0.25mm',lineHeight:1.05}:undefined;
+ return <>
+  <tr>
+   <th scope="row" style={label}>{name||'Смесь не выбрана'}{route&&<small> · {route.toLowerCase()}</small>}{!fm85&&feedLabel(feeds)}</th>
+   <td rowSpan={span} className="v">{volume}</td><td rowSpan={span} className="k">{perKg}</td>
+   {hours.map(x=><td key={x.index} style={short} className={hourClass(x,marks[x.index]?'feed':'')}>{marks[x.index]||''}</td>)}
+  </tr>
+  {fm85&&<tr>
+   <th scope="row" style={label}>{fm85.marks?'FM 85 · доля пакетика (1 г)':fm85.instruction}</th>
+   {hours.map(x=><td key={x.index} style={short} className={hourClass(x,fm85.marks?.[x.index]?'feed':'')}>{fm85.marks?.[x.index]||''}</td>)}
+  </tr>}
+ </>;
+}
 function HourHead({hours}:{hours:NurseHour[]}){return <>{hours.map(x=><th key={x.index} className={x.nextDay?'d1':undefined}>{x.time.slice(0,2)}{x.nextDay&&<sup>+1</sup>}</th>)}</>;}
 function Cols({hours,name}:{hours:NurseHour[];name:string}){return <colgroup><col className="d"/><col className="n" style={{width:name}}/><col className="v"/><col className="r"/>{hours.map(x=><col key={x.index}/>)}</colgroup>;}
 
@@ -111,8 +130,9 @@ export function NurseSheet({p,r,header}:{p:Inputs;r:Result;header:PatientHeader}
   [r.energy.legacy?'Ккал без в/в АК':'Энергия питания',r.energy.missingLipid?<small>Уточнить эмульсию</small>:<>{show(r.energy.perKg,r.energy.legacy?0:1)} <small>ккал/кг · <span>{show(r.energy.totalKcal,r.energy.legacy?0:1)} ккал</span></small></>],
  ];
  const continuous=(row:WorkingRow)=>{const m=p.medicines.find(x=>x.id===row.medicineId);const d=m&&drugs.find(x=>x.id===m.drug);return d?.kind==='continuous';};
- const feedMarks=feedingMarks(p.feeds,p.start);
- const extraRows=(p.extraFeeds??[]).map(row=>({row,res:en.rows.find(x=>x.id===row.id),marks:feedingMarks(row.feeds,p.start)}));
+ const feeds=w.support.filter(x=>x.kind==='enteral');
+ const feedMarks=feeds[0].marks??feedingMarks(p.feeds,p.start);
+ const extraRows=(p.extraFeeds??[]).map((row,i)=>({row,res:en.rows[i],print:feeds[i+1]}));
  // Диурез и положение считают с 09:00 по трёхчасовым интервалам: 09–12, 12–15 … 06–09.
  const every3=hours.filter(x=>x.index%3===1);
  const labRows=['pH','pCO₂, мм рт. ст.','pO₂, мм рт. ст.','BE, ммоль/л','HCO₃⁻, ммоль/л','Лактат, ммоль/л','Na⁺','K⁺','Ca²⁺','Cl⁻','Hb, г/л','Ht, %','MetHb, %','Билирубин','Глюкоза, ммоль/л'];
@@ -130,10 +150,12 @@ export function NurseSheet({p,r,header}:{p:Inputs;r:Result;header:PatientHeader}
   </section>)}
   <section className="nurse-page back" aria-label="Оборот">
    <Header p={p} header={header} r={r} title="Оборот листа" sub="энтеральное питание · КОС · респираторная поддержка · диурез и положение" compact/>
-   <h2>Энтеральное питание{r.valid&&<small>{r.enteralExtraFluid?<>Дополнительно {ml(r.enteralExtraFluid)} мл</>:null}{!r.enteralMl&&(r.enteralExtraFluid?' · кормление не назначено':'Кормление не назначено')}</small>}</h2>
+   <h2>Энтеральное питание{r.valid&&<small>{!!en.fm85?.sachets&&<>Белок из FM 85 за сутки {f(fm85ProteinMg(en.fm85.sachets),0)} мг{r.enteralExtraFluid?' · ':''}</>}{r.enteralExtraFluid?<>Дополнительно {ml(r.enteralExtraFluid)} мл</>:null}{!r.enteralMl&&(r.enteralExtraFluid?' · кормление не назначено':'Кормление не назначено')}</small>}</h2>
    <table className="feed"><colgroup><col className="n" style={{width:'64mm'}}/><col className="v"/><col className="k"/>{hours.map(x=><col key={x.index}/>)}</colgroup><thead><tr><th className="n">Смесь · способ · объём на кормление</th><th>мл<br/>сутки</th><th>мл/кг</th><HourHead hours={hours}/></tr></thead><tbody>
-    <tr><th scope="row">{en.formula?en.formula.name:'Смесь не выбрана'}{p.feedingRoute&&<small> · {p.feedingRoute.toLowerCase()}</small>}{feedLabel(p.feeds)}</th><td className="v">{ml(extraRows.length?en.primaryMl:r.enteralMl)}</td><td className="k">{show(extraRows.length&&en.primaryMl!==null&&r.kg?en.primaryMl/r.kg:en.volumePerKg,0)}</td>{hours.map(x=><td key={x.index} className={hourClass(x,feedMarks[x.index]?'feed':'')}>{feedMarks[x.index]||''}</td>)}</tr>
-    {extraRows.map(({row,res,marks})=><tr key={row.id}><th scope="row">{res?.formula?res.formula.name:'Смесь не выбрана'}{(row.route||p.feedingRoute)&&<small> · {(row.route||p.feedingRoute).toLowerCase()}</small>}{feedLabel(row.feeds)}</th><td className="v">{ml(res?.volumeMl??null)}</td><td className="k">{show(res?.volumeMl!==null&&res?.volumeMl!==undefined&&r.kg?res.volumeMl/r.kg:null,0)}</td>{hours.map(x=><td key={x.index} className={hourClass(x,marks[x.index]?'feed':'')}>{marks[x.index]||''}</td>)}</tr>)}
+    <FeedRow name={en.formula?.name} route={p.feedingRoute} feeds={p.feeds} hours={hours} marks={feedMarks} fm85={feeds[0].fm85}
+     volume={ml(extraRows.length?en.primaryMl:r.enteralMl)} perKg={show(extraRows.length&&en.primaryMl!==null&&r.kg?en.primaryMl/r.kg:en.volumePerKg,0)}/>
+    {extraRows.map(({row,res,print})=><FeedRow key={row.id} name={res?.formula?.name} route={row.route||p.feedingRoute} feeds={row.feeds} hours={hours}
+     marks={print.marks??feedingMarks(row.feeds,p.start)} fm85={print.fm85} volume={ml(res?.volumeMl??null)} perKg={show(res?.volumeMl!=null&&r.kg?res.volumeMl/r.kg:null,0)}/>)}
     {extraRows.length>0&&<tr><th scope="row">Энтерально всего</th><td className="v">{ml(r.enteralMl)}</td><td className="k">{show(en.volumePerKg,0)}</td>{hours.map(x=><td key={x.index} className={hourClass(x)}/>)}</tr>}
    </tbody></table>
    <div className="two">{obs('КОС и лаборатория',labRows)}{obs('Респираторная поддержка',respRows)}</div>

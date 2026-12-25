@@ -1,7 +1,7 @@
 import {volumeNumber,pumpRate,pumpMinMlPerHour,medicineNumber,exactTenths} from './format.ts';
 export {pumpRate,pumpMinMlPerHour};
 import {nutritionEnergy,type energyVersion} from './nutrition-energy.ts';
-import {isOralRoute,needsDuration,takesDilution,bolusUnits,doseUnits,drugs as directoryDrugs,isIntravenousRoute,routeMinutes,type Drug,type DrugKind,type Group} from './directory.ts';
+import {feedingHours,isOralRoute,needsDuration,takesDilution,bolusUnits,doseUnits,drugs as directoryDrugs,isIntravenousRoute,routeMinutes,type Drug,type DrugKind,type Group} from './directory.ts';
 export type {Group,Drug} from './directory.ts';
 export type Medicine = {
  id:string; drug:string; group:Group; mode:'intermittent'|'continuous'; dose:string; unit:string;
@@ -14,7 +14,7 @@ export type Medicine = {
  startDate?:string;
 };
 /** Additional enteral mixture: eight feedings at three-hour intervals, as on the mytpn sheet. */
-export type EnteralRow={id:string;formulaId:string;feeds:string[];route:string};
+export type EnteralRow={id:string;formulaId:string;feeds:string[];route:string;fm85?:number[]};
 export type Inputs = {weight:string; day:string; gestation:string; fluid:string; enteral:string;
  surname:string; historyNumber:string; birthDate:string; sheetDate:string; sex:string; hospitalDay:string;
  gestationDays:string; pcvMode:'auto'|'manual'; pcvWeeks:string; pcvDays:string;
@@ -32,6 +32,8 @@ export type Inputs = {weight:string; day:string; gestation:string; fluid:string;
  energyVersion?:typeof energyVersion; lipidProduct?:string;
  enteralMode:'perKg'|'daily'|'feeds'|'feeds8'; formulaId:string; enteralVolume:string; feedingMl:string; feedingCount:string;
  feeds:string[]; feedingRoute:string; extraFeeds:EnteralRow[];
+ /** Fraction of one 1 g sachet at each of the eight feeding times. Absent on legacy sheets. */
+ fm85?:number[];
  other:string; flush:string; enteralExtraFluid?:string;
  aa:string; aaPercent:string; aaHours:string; aaPause:'on'|'off'; fat:string; fatPercent:string; fatHours:string; gir:string; baseHours:string;
  /** Calcium gluconate 10 % in ml/kg/day, the way КР 2015 (таблица 3) and the sheet state it; calciumContent converts to mmol. */
@@ -83,10 +85,46 @@ export const enteralFormulas:readonly EnteralFormula[]=[
 ];
 
 /** Label values are per 100 mL of prepared formula, never per 100 mL of water. */
-export type EnteralRowResult={id:string;formula:EnteralFormula|null;volumeMl:number|null;daily:Nutrients|null;route:string};
+export type EnteralRowResult={id:string;formula:EnteralFormula|null;volumeMl:number|null;daily:Nutrients|null;route:string;fm85:Fm85Result|null};
 /** Below this trophic threshold nutrients are not subtracted in KR mode; all fluid still counts. */
 export const trophicThresholdMlPerKg=25;
 const zeroNutrients=():Nutrients=>({energyKcal:0,proteinG:0,fatG:0,carbohydrateG:0});
+/** Dry PreNAN FM 85, 1 g sachet. Do not use the composition of milk + fortifier.
+ * See docs/enteral-sources.md. No rounding until the daily totals are calculated. */
+export const fm85PerSachet:Readonly<Nutrients>={proteinG:0.355,fatG:0.181,carbohydrateG:0.324,energyKcal:4.35};
+export const fm85Portions=[0,0.25,0.5,1] as const;
+export type Fm85Result={portions:number[];sachets:number;daily:Nutrients};
+export function fm85Label(n:number){return n===0.25?'¼':n===0.5?'½':n===1?'1':'';}
+export const fm85ProteinMg=(sachets:number)=>Math.round(sachets*(fm85PerSachet.proteinG*1000));
+export const canFortify=(id:string)=>id==='grudnoe-moloko'||id==='grudnoe-moloko-n';
+export function fm85Fits(ml:string,portion:number){
+ const volume=numeric(ml);
+ return portion===0||(volume!==null&&volume>=25*portion);
+}
+function fm85Totals(sachets:number){
+ const {proteinG,fatG,carbohydrateG,energyKcal}=fm85PerSachet;
+ return {sachets,daily:{proteinG:sachets*proteinG,fatG:sachets*fatG,carbohydrateG:sachets*carbohydrateG,energyKcal:sachets*energyKcal}};
+}
+function fortify(row:Pick<EnteralRow,'formulaId'|'feeds'|'fm85'>,timed:boolean,daily:Nutrients|null,issue:(message:string)=>void):Fm85Result|null{
+ const doses=row.fm85;
+ if(doses===undefined)return null;
+ if(!Array.isArray(doses)||doses.length!==feedingHours.length||!feedingHours.every((_,i)=>fm85Portions.some(value=>value===doses[i]))){
+  issue('FM 85. Проверьте доли пакетика во всех восьми кормлениях.');return null;
+ }
+ const sachets=doses.reduce((sum,dose)=>sum+dose,0);
+ if(!sachets)return null;
+ if(!timed||!canFortify(row.formulaId)){
+  issue('FM 85 доступен только для грудного молока без добавок с вводом по часам.');return null;
+ }
+ const invalid=feedingHours.filter((_,i)=>!fm85Fits(row.feeds?.[i],doses[i]));
+ if(invalid.length){
+  issue('FM 85 · '+invalid.join(', ')+'. Проверьте объём молока и долю пакетика. Максимум 1 г на 25 мл молока.');return null;
+ }
+ if(!daily)return null;
+ const result=fm85Totals(sachets);
+ for(const key of Object.keys(result.daily) as (keyof Nutrients)[])daily[key]+=result.daily[key];
+ return {...result,portions:[...doses]};
+}
 export function calculateEnteral(p:Inputs){
  const errors:string[]=[];
  const issues:Issue[]=[];
@@ -133,6 +171,8 @@ export function calculateEnteral(p:Inputs){
   return result;
  };
  const primaryDaily=scaleWith(formula,volumeMl,volumeField);
+ const primaryFm85=fortify(p,mode==='feeds8',primaryDaily,message=>error('fm85',message));
+ let fm85Sachets=primaryFm85?.sachets??0;
  const rows:EnteralRowResult[]=[];
  let extraMl=0,extraOk=true;const extraDaily=zeroNutrients();
  for(const row of p.extraFeeds??[]){
@@ -141,21 +181,25 @@ export function calculateEnteral(p:Inputs){
   const rowMl=sumFeeds(row.feeds,field);
   if(rowMl!==null&&rowMl>0&&!rowFormula)error(field,'Выберите смесь для дополнительной строки кормления');
   const rowDaily=scaleWith(rowFormula,rowMl,field);
-  rows.push({id:row.id,formula:rowFormula,volumeMl:rowMl,daily:rowDaily,route:row.route});
+  const fm85=fortify(row,true,rowDaily,message=>error(field+':fm85',message));
+  fm85Sachets+=fm85?.sachets??0;
+  rows.push({id:row.id,formula:rowFormula,volumeMl:rowMl,daily:rowDaily,route:row.route,fm85});
   if(rowMl===null||rowDaily===null)extraOk=false;
   else{extraMl+=rowMl;for(const key of Object.keys(extraDaily) as (keyof Nutrients)[])extraDaily[key]+=rowDaily[key];}
  }
  const totalMl=volumeMl===null||!extraOk?null:volumeMl+extraMl;
  if(totalMl!==null&&!Number.isFinite(totalMl))error('extraFeeds','Суммарный энтеральный объём превышает числовой диапазон');
  const totalPerKg=totalMl===null||kg===null||!Number.isFinite(totalMl)?null:totalMl/kg;
- const daily=primaryDaily===null||!extraOk?null:Object.fromEntries((Object.keys(primaryDaily) as (keyof Nutrients)[]).map(key=>[key,primaryDaily[key]+extraDaily[key]])) as Nutrients;
+ const badFortifier=issues.some(x=>x.field==='fm85'||x.field.endsWith(':fm85'));
+ const fm85=badFortifier||!fm85Sachets?null:fm85Totals(fm85Sachets);
+ const daily=badFortifier||primaryDaily===null||!extraOk?null:Object.fromEntries((Object.keys(primaryDaily) as (keyof Nutrients)[]).map(key=>[key,primaryDaily[key]+extraDaily[key]])) as Nutrients;
  const perKg=daily===null||kg===null?null:Object.fromEntries((Object.keys(daily) as (keyof Nutrients)[]).map(key=>[key,daily[key]/kg])) as Nutrients;
  // Trophic feeding (below 25 ml/kg/day by the weight used for nutrition) stays outside the parenteral calculation.
  const counted=(p.trophicRule??'kr')==='always'||(totalPerKg!==null&&totalPerKg>=trophicThresholdMlPerKg);
  const countedMl=totalMl===null?null:counted?totalMl:0;
  const trophicMl=totalMl===null?null:counted?0:totalMl;
  const countedDaily=daily===null?null:counted?daily:zeroNutrients();
- return {valid:errors.length===0,errors,issues,formula,volumeMl:totalMl,primaryMl:volumeMl,volumePerKg:totalPerKg,daily,primaryDaily,perKg,rows,counted,countedMl,trophicMl,countedDaily};
+ return {valid:errors.length===0,errors,issues,formula,volumeMl:totalMl,primaryMl:volumeMl,volumePerKg:totalPerKg,daily,primaryDaily,primaryFm85,fm85,perKg,rows,counted,countedMl,trophicMl,countedDaily};
 }
 export type EnteralResult=ReturnType<typeof calculateEnteral>;
 
@@ -222,7 +266,10 @@ export function calculateProteinPlan(p:Inputs,en:EnteralResult=calculateEnteral(
    const gap=targetGrams-supplied,tolerance=Number.EPSILON*16*Math.max(Math.abs(targetGrams),Math.abs(supplied));
    requiredIvGrams=gap>tolerance?r1(gap):0;excessGrams=gap< -tolerance?-gap:0;
    requiredIvPerKg=perKg(requiredIvGrams);excessPerKg=perKg(excessGrams);
-   achievedGrams=checked(supplied+requiredIvGrams,false,'aa');achievedPerKg=perKg(achievedGrams);
+   // Show the actual fortified intake, including trophic feeds. The PN deduction above
+   // remains subject to the existing threshold and daily rounding rule.
+   const received=en.fm85&&en.daily?en.daily.proteinG:supplied;
+   achievedGrams=checked(received+requiredIvGrams,false,'aa');achievedPerKg=perKg(achievedGrams);
   }
  }
  const valid=issues.length===0&&[targetGrams,enteralGrams,requiredIvGrams,requiredIvPerKg,achievedGrams,achievedPerKg,excessGrams,excessPerKg].every(x=>x!==null);
@@ -246,6 +293,7 @@ export function decimalInput(value:number):string {
 export function changeEnteralMode(p:Inputs,mode:Inputs['enteralMode']):{patch:Partial<Inputs>|null;error:string} {
  const blocked=(error:string)=>({patch:null,error});
  if(mode===p.enteralMode)return {patch:null,error:''};
+ if(p.fm85?.some(Boolean)&&mode!=='feeds8')return blocked('Сначала уберите FM 85 из кормлений по часам.');
  const field=p.enteralMode==='perKg'?'enteral':p.enteralMode==='daily'?'enteralVolume':p.enteralMode==='feeds'?'feedingMl':'feeds';
  const feedTotal=()=>{let total=0;for(const raw of p.feeds??[]){if(raw.trim()==='')continue;const value=numeric(raw);if(value===null)return null;total+=value;}return total;};
  const source=p.enteralMode==='feeds8'?feedTotal():numeric(p[field] as string);

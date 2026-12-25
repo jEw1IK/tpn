@@ -1,7 +1,7 @@
 import {preparationDisplay} from './medicine-display.ts';
 import {formatNumber,formatConcentration,medicineNumber,rateNumber,medicationRateNumber,volumeNumber,formatDose} from './format.ts';
 import {formatDate,nextDate} from './patient-header.ts';
-import {calculateMedicine,clock,enteredMinutes,firstOffset,hoursLabel,numeric,scheduleDay,trophicThresholdMlPerKg,type Group,type Inputs,type Medicine,type MedResult,type Result} from './tpn.ts';
+import {calculateMedicine,clock,enteredMinutes,firstOffset,fm85Label,hoursLabel,numeric,scheduleDay,trophicThresholdMlPerKg,type Group,type Inputs,type Medicine,type MedResult,type Result} from './tpn.ts';
 import {feedingHours,routeShort} from './directory.ts';
 
 export type NurseHour={index:number;offset:number;label:string;time:string;day:number|null;nextDay:boolean};
@@ -15,6 +15,8 @@ export type NurseRow={
  rate:string;
  /** Empty cells are reserved for handwritten execution marks by a nurse. */
  marks:string[];
+ /** Fractions of a 1 g sachet are distinct from the feed volume in mL. */
+ fm85?:{instruction:string;marks:string[]|null};
  medicineId?:string;
  group?:Group;
  /** Full reference text, printed after the table without clipping or shortening. */
@@ -25,12 +27,32 @@ const validTime=(value:string)=>/^\d{2}:\d{2}$/.test(value)&&Number(value.slice(
 const entered=(value:string)=>value.trim().replaceAll('.',',')||'—';
 const formulaNote=(formula:{name:string;source:string})=>formula.source?`Источник состава смеси ${formula.name}: ${formula.source}`:`Состав смеси ${formula.name} с этикеткой производителя не сверен.`;
 const cells=()=>Array<string>(24).fill('');
-/** Feeding volumes land in the hour cells of their clock times (09:00, 12:00, … as on the mytpn sheet). */
-export function feedingMarks(feeds:readonly string[],start:string):string[]{
+/** Milk volumes and sachet fractions must follow the same clock, including after midnight. */
+function feedingSlots(start:string,cell:(index:number)=>string):string[]{
  const marks=cells();if(!validTime(start))return marks;
  const begin=Number(start.slice(0,2))*60+Number(start.slice(3));
- feedingHours.forEach((hour,index)=>{const value=(feeds[index]??'').trim();if(!value||numeric(value)===null||numeric(value)===0)return;const at=Number(hour.slice(0,2))*60+Number(hour.slice(3));const offset=((at-begin)%1440+1440)%1440;marks[Math.floor(offset/60)]=value.replaceAll('.',',');});
+ feedingHours.forEach((hour,index)=>{
+  const at=Number(hour.slice(0,2))*60+Number(hour.slice(3));
+  const offset=((at-begin)%1440+1440)%1440;
+  marks[Math.floor(offset/60)]=cell(index);
+ });
  return marks;
+}
+export function feedingMarks(feeds:readonly string[],start:string):string[]{
+ return feedingSlots(start,index=>{
+  const value=(feeds[index]??'').trim();
+  return numeric(value)?value.replaceAll('.',','):'';
+ });
+}
+function withFm85(row:NurseRow,r:Result,start:string,field:string,fm:Result['enteralNutrition']['primaryFm85']):NurseRow{
+ const issue=r.enteralNutrition.issues.find(i=>i.field===field);
+ if(!issue&&!fm?.sachets)return row;
+ const valid=r.valid&&validTime(start)&&!issue&&fm;
+ const marks=valid?feedingSlots(start,i=>fm85Label(valid.portions[i])):null;
+ const instruction=valid
+  ?'FM 85, доля пакетика (1 г) · '+feedingHours.flatMap((time,i)=>valid.portions[i]?[time+' — '+fm85Label(valid.portions[i])]:[]).join(' · ')
+  :issue?'FM 85 · проверьте порции':'FM 85 · расчёт не завершён';
+ return {...row,details:[...row.details,instruction],fm85:{instruction,marks}};
 }
 export const lowSolutionLabel=(p:Inputs)=>p.lowSolution==='water'?'Вода для инъекций':p.lowSolution==='nacl'?'NaCl 0,9%':`Глюкоза ${entered(p.lowGlucose)}%`;
 export function electrolyteLines(p:Inputs,r:Result,show:(value:number|null|undefined,digits?:number)=>string):string[]{
@@ -121,14 +143,14 @@ export function buildNurseRows(p:Inputs,r:Result):NurseRow[]{
  if(ready&&en.volumeMl!==null&&en.volumeMl>0)enteralDetails.push(en.counted?`От ${trophicThresholdMlPerKg} мл/кг: объём вычтен из суточной жидкости, белок, жиры и углеводы смеси — из в/в доз.`:`Трофическое питание (меньше ${trophicThresholdMlPerKg} мл/кг): объём включён в суточную жидкость, нутриенты в парентеральном расчёте не учтены.`);
  if(en.formula&&en.primaryDaily)enteralDetails.push(`За сутки: белок ${show(en.primaryDaily.proteinG)} г; жиры ${show(en.primaryDaily.fatG)} г; углеводы ${show(en.primaryDaily.carbohydrateG)} г; энергия ${show(en.primaryDaily.energyKcal)} ккал.`);
  if(en.formula&&en.perKg)enteralDetails.push(`На кг/сут (все смеси): белок ${show(en.perKg.proteinG)} г; жиры ${show(en.perKg.fatG)} г; углеводы ${show(en.perKg.carbohydrateG)} г; энергия ${show(en.perKg.energyKcal)} ккал.`);
- rows.push({...make({id:'enteral',kind:'enteral',label:'Энтеральное питание',details:ready&&!en.formula&&r.enteralMl===0?[]:enteralDetails,volume:ml(en.primaryMl),rate:'—',
-  notes:en.formula?[formulaNote(en.formula)]:undefined}),marks:p.enteralMode==='feeds8'?feedingMarks(p.feeds,p.start):cells()});
- for(const row of p.extraFeeds??[]){
-  const res=en.rows.find(x=>x.id===row.id);
-  rows.push({...make({id:'enteral-'+row.id,kind:'enteral',label:`Смесь: ${res?.formula?.name??'не выбрана'}`,volume:ml(res?.volumeMl),rate:'—',details:[
+ rows.push(withFm85({...make({id:'enteral',kind:'enteral',label:'Энтеральное питание',details:ready&&!en.formula&&r.enteralMl===0?[]:enteralDetails,volume:ml(en.primaryMl),rate:'—',
+  notes:en.formula?[formulaNote(en.formula)]:undefined}),marks:p.enteralMode==='feeds8'?feedingMarks(p.feeds,p.start):cells()},r,p.start,'fm85',en.primaryFm85));
+ for(const [i,row] of (p.extraFeeds??[]).entries()){
+  const res=en.rows[i];
+  rows.push(withFm85({...make({id:'enteral-'+row.id,kind:'enteral',label:`Смесь: ${res?.formula?.name??'не выбрана'}`,volume:ml(res?.volumeMl),rate:'—',details:[
    `Кормления (мл): ${feedingHours.map((hour,index)=>`${hour} — ${entered(row.feeds[index]??'')}`).join('; ')}${row.route?`; способ: ${row.route}`:''}.`,
    ...(res?.daily?[`За сутки: белок ${show(res.daily.proteinG)} г; жиры ${show(res.daily.fatG)} г; углеводы ${show(res.daily.carbohydrateG)} г; энергия ${show(res.daily.energyKcal)} ккал.`]:[]),
-  ],notes:res?.formula?[formulaNote(res.formula)]:undefined}),marks:feedingMarks(row.feeds,p.start)});
+  ],notes:res?.formula?[formulaNote(res.formula)]:undefined}),marks:feedingMarks(row.feeds,p.start)},r,p.start,'extraFeeds:'+row.id+':fm85',res?.fm85??null));
  }
  if(ready&&r.insulinMl!==null&&r.insulinMl>0)rows.push(make({id:'insulin',kind:'insulin',label:'Инсулин',volume:ml(r.insulinMl),rate:'0,5',details:[`${entered(p.insulin)} Ед/кг/ч → ${medicineNumber(ready?r.insulinUnits:null)} Ед/сут в 12 мл воды для инъекций; 0,5 мл/ч.`]}));
  for(const m of p.medicines){

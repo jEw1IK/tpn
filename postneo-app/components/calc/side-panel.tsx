@@ -1,7 +1,7 @@
 'use client';
 
 import {routeShort} from '@/lib/directory';
-import {clock,drugs,fluidExcessMl,numeric,type Inputs,type Result} from '@/lib/tpn';
+import {clock,drugs,fm85ProteinMg,fluidExcessMl,numeric,type Inputs,type Result} from '@/lib/tpn';
 import {MedicineMath} from './medicine-math';
 import {formatNumber as f,formatConcentration,medicineNumber,rateNumber,medicationRateNumber,volumeNumber,pumpImpact,formatDose} from '@/lib/format';
 import {ru} from './fields';
@@ -34,6 +34,7 @@ export function SidePanel({p,r,rs,pending,aaName,fatName,headerIssues}:{p:Inputs
   [fatName,ml(rs.fatLineMl)+' мл',rate(rs.fatRate)+' мл/ч','sum'],
   ['в т. ч. Виталипид',ml(rs.vitalipidMl)+' мл',''],
   ['Энтерально',volumeNumber(rs.enteralMl)+' мл',f(en.volumePerKg,1)+' мл/кг'],
+  ...(en.fm85&&en.daily?[['В т. ч. белок FM 85',fm85ProteinMg(en.fm85.sachets)+' мг','за сутки'] as [string,string,string]]:[]),
   ['Препараты в/в',volumeNumber(rs.drugMl)+' мл',rs.drugsOnTop?'сверх плана':p.manualDrugMl!==undefined?'ввод врача':'с разведением'],
   ...(rs.enteralExtraFluid?[['Доп. энтеральная жидкость',volumeNumber(rs.enteralExtraFluid)+' мл',''] as [string,string,string]]:[]),
   ...(rs.flush?[['Промывки (в/в)',volumeNumber(rs.flush)+' мл',''] as [string,string,string]]:[]),
